@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_service_label">Wheelhouse remote input</string>
+    <string name="input_service_description">Lets your own computers and phones on your Wheelhouse account tap, swipe and type on this phone during a session you started. Wheelhouse does not read or collect what is on screen through this service, and it only acts while a session is open.</string>
+</resources>

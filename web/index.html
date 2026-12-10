@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sign in to Wheelhouse</title>
+  <meta name="description" content="Control your computer from your phone and your phone from your computer. Encrypted end to end.">
+  <meta name="theme-color" content="#16232a">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/auth-page.js"></script>
+</head>
+<body>
+  <div class="auth">
+    <section class="auth-story">
+      <div>
+        <a class="wordmark" href="./"><svg class="icon"><use href="icons.svg#helm"/></svg>Wheelhouse</a>
+        <h1>Your laptop from your phone. Your phone from your laptop.</h1>
+        <p>Wheelhouse links the computers and phones on your account. Open any of them from any other, take control, move files and copy text across. Every session is encrypted end to end.</p>
+        <div class="fleet-strip" aria-hidden="true">
+          <div class="vessel"><svg class="icon"><use href="icons.svg#windows"/></svg><strong>Studio laptop</strong><span><i class="light on"></i> Online</span></div>
+          <div class="vessel"><svg class="icon"><use href="icons.svg#android"/></svg><strong>Pixel 9</strong><span><i class="light on"></i> Online</span></div>
+          <div class="vessel"><svg class="icon"><use href="icons.svg#ios"/></svg><strong>iPad</strong><span><i class="light off"></i> Offline</span></div>
+        </div>
+      </div>
+      <p class="footnote">Sessions run straight between your devices. The Wheelhouse server only introduces them and never sees your screen, keystrokes or files.</p>
+    </section>
+
+    <section class="auth-form">
+      <div id="step-credentials">
+        <h2 id="form-title">Sign in</h2>
+        <p class="sub" id="form-sub">Welcome back. Your devices are waiting.</p>
+        <form id="auth-form" novalidate>
+          <label class="field" id="name-field" hidden>Your name
+            <input name="name" autocomplete="name" maxlength="60">
+          </label>
+          <label class="field">Email
+            <input name="email" type="email" autocomplete="email" required>
+          </label>
+          <label class="field">Password
+            <input name="password" type="password" autocomplete="current-password" required minlength="10">
+            <span class="hint" id="pw-hint" hidden>At least 10 characters. A short sentence works well.</span>
+          </label>
+          <p class="error-text" id="auth-error" role="alert" hidden></p>
+          <button class="primary" type="submit" id="auth-submit">Sign in</button>
+        </form>
+        <p class="auth-switch" id="auth-switch">New to Wheelhouse? <button class="link" type="button" id="to-signup">Create an account</button></p>
+      </div>
+
+      <div id="step-totp" hidden>
+        <h2>Two-step sign-in</h2>
+        <p class="sub">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
+        <form id="totp-form" novalidate>
+          <label class="field">Code
+            <input name="totp" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="13" required>
+          </label>
+          <p class="error-text" id="totp-error" role="alert" hidden></p>
+          <button class="primary" type="submit">Verify and sign in</button>
+        </form>
+        <p class="auth-switch"><button class="link" type="button" id="totp-back">Use a different account</button></p>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

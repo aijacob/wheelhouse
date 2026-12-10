@@ -1,0 +1,56 @@
+{
+  "name": "wheelhouse-desktop",
+  "productName": "Wheelhouse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Wheelhouse for Windows, macOS and Linux: open your other devices, and let them open this computer.",
+  "author": "Athul Iyju Jacob",
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "bundle-web": "node scripts/copy-web.mjs",
+    "start": "npm run bundle-web && electron .",
+    "dev": "npm run bundle-web && cross-env WHEELHOUSE_SERVER=http://localhost:8080 electron .",
+    "test": "node --test test/*.test.js",
+    "dist:win": "npm run bundle-web && electron-builder --win",
+    "dist:mac": "npm run bundle-web && electron-builder --mac",
+    "dist:linux": "npm run bundle-web && electron-builder --linux"
+  },
+  "dependencies": {
+    "@nut-tree-fork/nut-js": "^4.2.6",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "cross-env": "^7.0.3",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "ae.oldport.wheelhouse",
+    "productName": "Wheelhouse",
+    "copyright": "Copyright © 2026 Athul Iyju Jacob",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["src/**", "web-bundle/**", "app-config.json", "build/tray*.png", "build/icon.png", "package.json"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64", "arm64"] }],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Wheelhouse"
+    },
+    "mac": {
+      "category": "public.app-category.utilities",
+      "icon": "build/icon.png",
+      "hardenedRuntime": true,
+      "extendInfo": {
+        "NSAppleEventsUsageDescription": "Wheelhouse opens apps when you ask it to from your other devices.",
+        "NSScreenCaptureUsageDescription": "Wheelhouse shares this screen with your other devices during a session."
+      }
+    },
+    "linux": { "target": ["AppImage", "deb"], "category": "Utility", "icon": "build/icon.png" }
+  }
+}

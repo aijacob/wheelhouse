@@ -1,0 +1,10 @@
+{
+  "name": "Wheelhouse",
+  "short_name": "Wheelhouse",
+  "description": "Control your devices from each other, encrypted end to end.",
+  "start_url": "/app.html",
+  "display": "standalone",
+  "background_color": "#16232a",
+  "theme_color": "#16232a",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

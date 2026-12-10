@@ -1,0 +1,57 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { nutKeyName } from '../src/host/keymap.js';
+import { list, cleanName, FileHandles } from '../src/host/files.js';
+
+test('key codes map to nut-js keys', () => {
+  assert.equal(nutKeyName('KeyQ'), 'Q');
+  assert.equal(nutKeyName('Digit7'), 'Num7');
+  assert.equal(nutKeyName('Numpad3'), 'NumPad3');
+  assert.equal(nutKeyName('F12'), 'F12');
+  assert.equal(nutKeyName('ArrowLeft'), 'Left');
+  assert.equal(nutKeyName('Backquote'), 'Grave');
+  assert.equal(nutKeyName('MetaLeft', 'win32'), 'LeftSuper');
+  assert.equal(nutKeyName('MetaLeft', 'darwin'), 'LeftCmd');
+  assert.equal(nutKeyName('Fn'), null);
+  assert.equal(nutKeyName({}), null);
+});
+
+test('incoming file names are made safe', () => {
+  assert.equal(cleanName('../../etc/passwd'), 'passwd');
+  assert.equal(cleanName('C:\\Windows\\evil.exe'), 'C__Windows_evil.exe'.split(/[\\/]/).pop());
+  assert.equal(cleanName('a<b>:c?.txt'), 'a_b__c_.txt');
+  assert.match(cleanName('CON'), /^file-\d+$/);
+  assert.match(cleanName('...'), /^file-\d+$/);
+});
+
+test('listing hides dotfiles and sorts folders first', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'wh-'));
+  await fs.mkdir(path.join(dir, 'zeta'));
+  await fs.writeFile(path.join(dir, 'alpha.txt'), 'x');
+  await fs.writeFile(path.join(dir, '.secret'), 'x');
+  const r = await list(dir);
+  assert.deepEqual(r.entries.map((e) => e.name), ['zeta', 'alpha.txt']);
+  assert.equal(r.parent, path.dirname(dir));
+  await assert.rejects(list(path.join(dir, 'missing')), /doesn’t exist/);
+});
+
+test('uploads never overwrite and reject oversized writes', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'wh-'));
+  await fs.writeFile(path.join(dir, 'a.txt'), 'old');
+  const fh = new FileHandles();
+  const { id } = await fh.openWrite(dir, 'a.txt', 3);
+  await fh.write(id, new Uint8Array([110, 101, 119]));
+  await assert.rejects(fh.write(id, new Uint8Array([1])), /More data/);
+  const p = await fh.commit(id);
+  assert.equal(path.basename(p), 'a (1).txt');
+  assert.equal(await fs.readFile(path.join(dir, 'a.txt'), 'utf8'), 'old');
+  assert.equal(await fs.readFile(p, 'utf8'), 'new');
+
+  const r = await fh.openRead(p);
+  const chunk = await fh.read(r.id, 1, 10);
+  assert.equal(Buffer.from(chunk).toString(), 'ew');
+  await fh.close(r.id);
+});

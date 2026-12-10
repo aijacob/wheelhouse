@@ -1,0 +1,19 @@
+/* Small always-on-top windows: connection prompt and session banner. */
+html, body { margin: 0; height: 100%; background: var(--hull); color: var(--hull-ink); overflow: hidden; user-select: none; }
+body { font-size: 14px; }
+
+.prompt { padding: 18px 20px; display: grid; gap: 10px; height: 100%; box-sizing: border-box; border-top: 4px solid var(--masthead); }
+.prompt h1 { font-family: var(--stern); font-stretch: 122%; font-weight: 780; font-size: 1.15rem; line-height: 1.2; }
+.prompt p { color: var(--hull-ink-2); margin: 0; }
+.prompt .row { display: flex; gap: 8px; justify-content: flex-end; align-self: end; }
+.prompt button { min-height: 38px; }
+.prompt button.quiet { color: var(--hull-ink); }
+.prompt button.quiet:hover { background: var(--hull-2); }
+.prompt .count { font-variant-numeric: tabular-nums; }
+
+.banner { display: flex; align-items: center; gap: 12px; height: 100%; padding: 0 8px 0 16px; box-sizing: border-box; -webkit-app-region: drag; border-bottom: 3px solid var(--brass); }
+.banner .text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.banner strong { font-stretch: 118%; font-weight: 720; }
+.banner .light { margin-right: 2px; }
+.banner button { -webkit-app-region: no-drag; min-height: 34px; background: var(--port); border-color: var(--port); color: #fff; padding: 0 14px; }
+.banner button:hover { background: #c64232; border-color: #c64232; }

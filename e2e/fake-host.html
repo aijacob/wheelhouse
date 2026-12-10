@@ -1,0 +1,110 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Fake host</title></head>
+<body>
+<canvas id="c" width="1280" height="720"></canvas>
+<script type="module">
+// A stand-in for the desktop host app, built from the same shared modules.
+// It "shares" an animated canvas and records every input event it receives.
+import { login, api, saveDevice, loadState } from '/js/api.js';
+import { getIdentity, endorsementMessage } from '/js/identity.js';
+import { createTrust } from '/js/trust.js';
+import { Signal } from '/js/signal.js';
+import { HostSession } from '/js/session.js';
+
+const params = new URLSearchParams(location.search);
+window.__inputs = [];
+window.__log = [];
+const files = { 'C:\\Users\\demo\\notes.txt': new TextEncoder().encode('hello from the host\n'.repeat(4000)) };
+const saved = {};
+let clipboard = 'host clipboard text';
+
+const c = document.getElementById('c');
+const g = c.getContext('2d');
+let t = 0;
+(function draw() {
+  g.fillStyle = '#20343a'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#d6a85c'; g.fillRect(100 + (t % 1000), 300, 80, 80);
+  g.fillStyle = '#fff'; g.font = '48px sans-serif'; g.fillText('Fake host desktop ' + t, 60, 120);
+  t++; requestAnimationFrame(draw);
+})();
+
+await loadState();
+await login(params.get('email'), params.get('password'));
+const identity = await getIdentity();
+const reg = await api.post('/devices', {
+  name: 'Studio laptop', platform: 'windows', publicKey: identity.publicKey,
+  caps: { host: true, control: true, input: 'desktop', clipboard: true, files: true, apps: true },
+});
+await saveDevice({ device: reg.device, deviceToken: reg.deviceToken });
+window.__device = reg.device;
+
+const trust = createTrust();
+trust.pin(reg.device.id, identity.publicKey);
+const signal = new Signal(reg.deviceToken);
+let roster = { devices: [], revokedKeys: [] };
+signal.on('hello', (m) => { roster = { devices: m.devices, revokedKeys: m.revokedKeys }; window.__ready = true; });
+signal.on('devices.changed', async () => { const r = await api.get('/devices', { as: 'device' }); roster = r; });
+signal.on('device.pending', (m) => { window.__pending = m.device; });
+
+window.__approve = async (id) => {
+  const r = await api.get('/devices', { as: 'device' });
+  const d = r.devices.find((x) => x.id === id);
+  const signature = await identity.sign(endorsementMessage(d.id, d.publicKey));
+  await api.post(`/devices/${id}/approve`, { signature }, { as: 'device' });
+};
+
+signal.on('session.incoming', async (m) => {
+  window.__log.push('incoming');
+  const r = await api.get('/devices', { as: 'device' });
+  roster = r;
+  let peerKey;
+  try { peerKey = await trust.keyFor(m.from.id, roster); } catch (e) {
+    window.__log.push('trust-fail ' + e.message);
+    signal.send({ type: 'session.reject', sessionId: m.sessionId, reason: 'security' });
+    return;
+  }
+  signal.send({ type: 'session.accept', sessionId: m.sessionId });
+  const ice = (await api.get('/ice', { as: 'device' })).iceServers;
+  const stream = c.captureStream(30);
+  const s = new HostSession({
+    signal, identity, iceServers: ice, sessionId: m.sessionId, peer: m.from, peerKey, stream, mode: m.mode,
+    handlers: {
+      hello: async () => ({ platform: 'windows', name: 'Studio laptop', caps: reg.device.caps, screen: { id: '0', w: 1280, h: 720 } }),
+      input: (ev) => window.__inputs.push(ev),
+      rpc: async (method, p) => {
+        switch (method) {
+          case 'clip.get': return { text: clipboard };
+          case 'clip.set': clipboard = p.text; window.__clip = p.text; return {};
+          case 'fs.roots': return [{ name: 'Home', path: 'C:\\Users\\demo' }, { name: 'Downloads', path: 'C:\\Users\\demo\\Downloads' }];
+          case 'fs.list': return {
+            path: p.path, parent: null,
+            entries: Object.keys(files).filter((k) => k.startsWith(p.path)).map((k) => ({ name: k.split('\\').pop(), path: k, dir: false, size: files[k].length, mtime: Date.now() })),
+          };
+          case 'apps.list': return [{ id: 'notepad', name: 'Notepad' }, { id: 'calc', name: 'Calculator' }];
+          case 'apps.open': window.__opened = p.id; return {};
+          case 'screen.list': return [{ id: '0', name: 'Main screen', w: 1280, h: 720, primary: true }];
+          case 'power.lock': window.__locked = true; return {};
+          default: throw new Error('Not supported here');
+        }
+      },
+      openRead: async (path) => {
+        const data = files[path];
+        if (!data) throw new Error('File not found');
+        return { name: path.split('\\').pop(), size: data.length, read: async (off, len) => data.slice(off, off + len) };
+      },
+      openWrite: async (dir, name, size) => {
+        const parts = [];
+        return { write: async (chunk) => parts.push(chunk), close: async () => { saved[name] = new Blob(parts); window.__saved = { name, size: saved[name].size }; return `${dir}\\${name}`; }, abort() {} };
+      },
+    },
+  });
+  s.on('verified', (v) => { window.__linkCode = v.linkCode; window.__log.push('verified'); });
+  s.on('end', (r) => window.__log.push('end ' + r));
+  window.__session = s;
+  await s.start();
+});
+signal.connect();
+</script>
+</body>
+</html>
