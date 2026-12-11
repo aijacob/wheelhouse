@@ -392,9 +392,11 @@ async function renderAwaitingApproval() {
       h('p', `To keep your account safe, a new device has to be approved from one you’ve already set up. This one is called “${app.me.name}”.`),
       h('div.pair-code', { 'aria-label': `Code ${code}` }, code),
       h('ol.steps',
-        h('li', approvers.length
-          ? `Open Wheelhouse on ${approvers.map((d) => d.name).join(' or ')}.`
-          : 'Open Wheelhouse on a computer or phone that’s already signed in.'),
+        h('li', approvers.length === 0
+          ? 'Open Wheelhouse on a computer or phone that’s already signed in.'
+          : approvers.length <= 2
+            ? `Open Wheelhouse on ${approvers.map((d) => d.name).join(' or ')}.`
+            : `Open Wheelhouse on ${approvers[0].name}, ${approvers[1].name} or another device you’ve approved.`),
         h('li', `Choose “Review and approve” next to ${app.me.name}.`),
         h('li', 'Check the code there matches the one above, then approve.')),
       approvers.length

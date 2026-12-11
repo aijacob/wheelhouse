@@ -16,16 +16,29 @@ const params = new URLSearchParams(location.search);
 window.__inputs = [];
 window.__log = [];
 const files = { 'C:\\Users\\demo\\notes.txt': new TextEncoder().encode('hello from the host\n'.repeat(4000)) };
+window.__files = files;  // demo captures add their own entries
 const saved = {};
 let clipboard = 'host clipboard text';
 
+// Optional for demo screenshots: ?name=&platform=&input=&scene=<image url>
+const NAME = params.get('name') || 'Studio laptop';
+const PLATFORM = params.get('platform') || 'windows';
+const INPUT = params.get('input') || 'desktop';
 const c = document.getElementById('c');
 const g = c.getContext('2d');
+let scene = null;
+if (params.get('scene')) {
+  scene = new Image(); scene.src = params.get('scene'); await scene.decode();
+  c.width = scene.naturalWidth; c.height = scene.naturalHeight;
+}
 let t = 0;
 (function draw() {
-  g.fillStyle = '#20343a'; g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#d6a85c'; g.fillRect(100 + (t % 1000), 300, 80, 80);
-  g.fillStyle = '#fff'; g.font = '48px sans-serif'; g.fillText('Fake host desktop ' + t, 60, 120);
+  if (scene) g.drawImage(scene, 0, 0);
+  else {
+    g.fillStyle = '#20343a'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#d6a85c'; g.fillRect(100 + (t % 1000), 300, 80, 80);
+    g.fillStyle = '#fff'; g.font = '48px sans-serif'; g.fillText('Fake host desktop ' + t, 60, 120);
+  }
   t++; requestAnimationFrame(draw);
 })();
 
@@ -33,8 +46,8 @@ await loadState();
 await login(params.get('email'), params.get('password'));
 const identity = await getIdentity();
 const reg = await api.post('/devices', {
-  name: 'Studio laptop', platform: 'windows', publicKey: identity.publicKey,
-  caps: { host: true, control: true, input: 'desktop', clipboard: true, files: true, apps: true },
+  name: NAME, platform: PLATFORM, publicKey: identity.publicKey,
+  caps: { host: true, control: true, input: INPUT, clipboard: true, files: true, apps: true },
 });
 await saveDevice({ device: reg.device, deviceToken: reg.deviceToken });
 window.__device = reg.device;
@@ -70,20 +83,20 @@ signal.on('session.incoming', async (m) => {
   const s = new HostSession({
     signal, identity, iceServers: ice, sessionId: m.sessionId, peer: m.from, peerKey, stream, mode: m.mode,
     handlers: {
-      hello: async () => ({ platform: 'windows', name: 'Studio laptop', caps: reg.device.caps, screen: { id: '0', w: 1280, h: 720 } }),
+      hello: async () => ({ platform: PLATFORM, name: NAME, caps: reg.device.caps, screen: { id: '0', w: c.width, h: c.height } }),
       input: (ev) => window.__inputs.push(ev),
       rpc: async (method, p) => {
         switch (method) {
           case 'clip.get': return { text: clipboard };
           case 'clip.set': clipboard = p.text; window.__clip = p.text; return {};
-          case 'fs.roots': return [{ name: 'Home', path: 'C:\\Users\\demo' }, { name: 'Downloads', path: 'C:\\Users\\demo\\Downloads' }];
+          case 'fs.roots': return window.__roots || [{ name: 'Home', path: 'C:\\Users\\demo' }, { name: 'Downloads', path: 'C:\\Users\\demo\\Downloads' }];
           case 'fs.list': return {
             path: p.path, parent: null,
             entries: Object.keys(files).filter((k) => k.startsWith(p.path)).map((k) => ({ name: k.split('\\').pop(), path: k, dir: false, size: files[k].length, mtime: Date.now() })),
           };
-          case 'apps.list': return [{ id: 'notepad', name: 'Notepad' }, { id: 'calc', name: 'Calculator' }];
+          case 'apps.list': return window.__apps || [{ id: 'notepad', name: 'Notepad' }, { id: 'calc', name: 'Calculator' }];
           case 'apps.open': window.__opened = p.id; return {};
-          case 'screen.list': return [{ id: '0', name: 'Main screen', w: 1280, h: 720, primary: true }];
+          case 'screen.list': return [{ id: '0', name: 'Main screen', w: c.width, h: c.height, primary: true }];
           case 'power.lock': window.__locked = true; return {};
           default: throw new Error('Not supported here');
         }

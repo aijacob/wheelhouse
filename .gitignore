@@ -27,3 +27,4 @@ mobile/android/key.properties
 *.p12
 deploy/downloads/*
 !deploy/downloads/README.txt
+e2e/demo/desktop-scene.png

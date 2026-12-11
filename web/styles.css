@@ -345,6 +345,9 @@ main.page { max-width: 980px; margin: 0 auto; padding: clamp(20px, 4vw, 48px) cl
   .vessel-row .glyph { width: 40px; height: 40px; }
   .vessel-actions { grid-column: 1 / -1; margin-top: 12px; }
   .vessel-actions .primary { flex: 1; }
+  /* With only the menu button there is nothing to stretch, so keep it beside the name. */
+  .vessel-row:not(:has(.vessel-actions .primary)) { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .vessel-row:not(:has(.vessel-actions .primary)) .vessel-actions { grid-column: auto; margin-top: 0; }
 }
 
 .empty { padding: 40px 0; color: var(--ink-2); }
