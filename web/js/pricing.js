@@ -34,7 +34,11 @@ if (isSignedIn()) {
   free.setAttribute('aria-disabled', 'true');
   for (const a of $$('a[data-cta="plus"], a[data-cta="pro"]')) {
     if (a.dataset.cta === plan) { a.textContent = 'Your current plan'; a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); }
-    else if (plan && plan !== 'free') { a.textContent = `Switch to ${a.dataset.cta === 'pro' ? 'Pro' : 'Plus'}`; a.href = 'app.html#/settings'; }
+    else if (plan && plan !== 'free') {
+      const source = currentUser()?.plan?.source;
+      a.textContent = source === 'apple' || source === 'google' ? 'Change it in your phone’s store' : `Switch to ${a.dataset.cta === 'pro' ? 'Pro' : 'Plus'}`;
+      a.href = 'app.html#/settings';
+    }
   }
 }
 

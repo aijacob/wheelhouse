@@ -44,6 +44,9 @@ dependencies:
   path_provider: ^2.1.6
   file_picker: ^13.6.1
   url_launcher: ^6.3.3
+  in_app_purchase: ^3.3.2
+  in_app_purchase_android: ^0.5.5
+  in_app_purchase_storekit: ^0.4.17
 
 dev_dependencies:
   flutter_test:

@@ -72,7 +72,10 @@ test('signature check: right secret, fresh timestamp, exact bytes', () => {
 
 test('config exposes only the public client token', async () => {
   const c = await api.get('/billing/config');
-  assert.deepEqual(c, { status: 200, enabled: true, environment: 'sandbox', clientToken: 'test_client' });
+  assert.equal(c.enabled, true);
+  assert.equal(c.environment, 'sandbox');
+  assert.equal(c.clientToken, 'test_client');
+  assert.ok(!JSON.stringify(c).includes('pdl_sdbx_apikey') && !JSON.stringify(c).includes(SECRET));
 });
 
 test('checkout, webhook upgrade, replay, plan change, portal and cancel', async () => {
@@ -142,9 +145,13 @@ test('deleting an account cancels its subscription first', async () => {
 
 test('without Paddle settings, paid plans are switched off', async () => {
   const off = await startServer({ DEFAULT_PLAN: 'free' });
-  const c = client(off.base);
-  assert.deepEqual(await c.get('/billing/config'), { status: 200, enabled: false });
-  const a = await signupAndDevice(c, 'nobill@example.com');
-  assert.equal((await c.post('/billing/checkout', { plan: 'plus', interval: 'monthly' }, { token: a.accessToken })).error, 'billing_off');
-  off.close();
+  try {
+    const c = client(off.base);
+    const cfg = await c.get('/billing/config');
+    assert.equal(cfg.enabled, false);
+    assert.deepEqual([cfg.stores.apple, cfg.stores.google], [false, false]);
+    const a = await signupAndDevice(c, 'nobill@example.com');
+    assert.equal((await c.post('/billing/checkout', { plan: 'plus', interval: 'monthly' }, { token: a.accessToken })).error, 'billing_off');
+    assert.equal((await c.post('/billing/store/verify', { store: 'apple', transactionId: '1' }, { token: a.accessToken })).error, 'store_off');
+  } finally { off.close(); }
 });

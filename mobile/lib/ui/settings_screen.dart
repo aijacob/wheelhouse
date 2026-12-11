@@ -7,6 +7,7 @@ import '../core/api.dart';
 import '../core/app_state.dart';
 import '../core/config.dart';
 import '../core/host_platform.dart';
+import 'plans_screen.dart';
 import 'theme.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -75,9 +76,17 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
               style: WH.body(14, color: WH.ink2)),
         ]),
         if (user != null)
-          // Plans are bought on the web, not in the app (store rules); the app only shows the plan.
+          // Plans are bought here with the App Store or Google Play (see PlansScreen).
           _section('Plan', 'No ads on any plan.', [
             Text('${user.plan.name}: ${user.plan.summary}.', style: WH.body(15)),
+            const SizedBox(height: 10),
+            OutlinedButton(
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlansScreen(app: app)));
+                if (mounted) setState(() {});
+              },
+              child: Text(user.plan.id == 'free' ? 'See plans' : 'Change plan'),
+            ),
           ]),
         if (me != null)
           _section('This phone', 'How your other devices can reach “${me.name}”.', [
@@ -170,6 +179,12 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
         title: const Text('Delete your Wheelhouse account?'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('This erases ${app.api.user?.email ?? 'your account'}, signs out all your devices and removes your session history.', style: WH.body(15, color: WH.ink2)),
+          if (app.api.user?.plan.source == 'apple')
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text('Your App Store subscription keeps renewing until you cancel it: Settings, your name, Subscriptions. Apple doesn’t let us cancel it for you.',
+                  style: WH.body(14, color: WH.port)),
+            ),
           const SizedBox(height: 16),
           TextField(controller: pw, obscureText: true, autofillHints: const [AutofillHints.password], decoration: const InputDecoration(labelText: 'Password')),
           if (twoFactor) ...[

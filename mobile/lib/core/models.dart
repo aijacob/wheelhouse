@@ -106,12 +106,19 @@ class User {
 
 /// The account's plan and its limits, as the server reports them.
 class Plan {
-  const Plan({required this.id, required this.name, required this.devices, required this.sessions, this.sessionMinutes});
+  const Plan({required this.id, required this.name, required this.devices, required this.sessions, this.sessionMinutes, this.source, this.product, this.renewsAt, this.cancelsAt});
   final String id;
   final String name;
   final int devices;
   final int sessions;
   final int? sessionMinutes;
+
+  /// Where a paid plan is billed: 'paddle' (website), 'apple', 'google', or
+  /// null when the server grants it.
+  final String? source;
+  final String? product;
+  final int? renewsAt;
+  final int? cancelsAt;
   static const free = Plan(id: 'free', name: 'Free', devices: 3, sessions: 1, sessionMinutes: 60);
   factory Plan.fromJson(Map<String, dynamic> j) {
     final l = (j['limits'] as Map?)?.cast<String, dynamic>() ?? const {};
@@ -121,12 +128,20 @@ class Plan {
       devices: (l['devices'] as num?)?.toInt() ?? 3,
       sessions: (l['sessions'] as num?)?.toInt() ?? 1,
       sessionMinutes: (l['sessionMinutes'] as num?)?.toInt(),
+      source: j['source'] as String?,
+      product: j['product'] as String?,
+      renewsAt: (j['renewsAt'] as num?)?.toInt(),
+      cancelsAt: (j['cancelsAt'] as num?)?.toInt(),
     );
   }
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
         'limits': {'devices': devices, 'sessions': sessions, 'sessionMinutes': sessionMinutes},
+        'source': source,
+        'product': product,
+        'renewsAt': renewsAt,
+        'cancelsAt': cancelsAt,
       };
 
   String get summary => [

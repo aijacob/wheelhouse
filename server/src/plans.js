@@ -33,6 +33,16 @@ export const PLANS = {
 };
 
 export const PLAN_ORDER = ['free', 'plus', 'pro'];
+
+// App Store and Google Play product IDs. Create these exact IDs in App Store
+// Connect (one subscription group) and the Play Console (one subscription
+// each, with a single base plan). See docs/DEPLOY.md.
+export const STORE_PRODUCTS = {
+  'wheelhouse.plus.monthly': { plan: 'plus', interval: 'monthly' },
+  'wheelhouse.plus.yearly': { plan: 'plus', interval: 'yearly' },
+  'wheelhouse.pro.monthly': { plan: 'pro', interval: 'monthly' },
+  'wheelhouse.pro.yearly': { plan: 'pro', interval: 'yearly' },
+};
 export const CURRENCY = 'USD';
 
 // Servers run without billing (self-hosted, or before Paddle is set up) can
@@ -55,6 +65,8 @@ export function planInfo(user) {
     limits: plan.limits,
     commercial: plan.commercial,
     status: plan.id === 'free' ? null : user.plan_status || 'active',
+    source: plan.id === 'free' ? null : user?.plan_source ?? null, // paddle | apple | google, null when granted by the server
+    product: plan.id === 'free' ? null : user?.plan_product ?? null,
     renewsAt: user?.plan_renews_at ?? null,
     cancelsAt: user?.plan_cancels_at ?? null,
   };

@@ -10,6 +10,7 @@ import { iceServersFor } from './turn.js';
 import { passwordProblem } from './passwords.js';
 import { planFor, publicPlans } from './plans.js';
 import { createBilling, BillingError } from './billing.js';
+import { createStores, StoreError } from './stores.js';
 import { securityLog, errorLog } from './log.js';
 
 const ACCESS_TTL = 15 * 60;
@@ -58,8 +59,11 @@ export function createApi({ cfg, db, hub, sealer }) {
   const signupLimiter = createLimiter({ windowMs: 60 * 60_000, max: cfg.signupsPerHourPerIp });
   const sensitiveLimiter = createLimiter({ windowMs: 10 * 60_000, max: 20 });
   const apiLimiter = createLimiter({ windowMs: 60_000, max: cfg.apiRequestsPerMinute });
-  const housekeeping = () => { db.purgeExpired(); db.purgeHistory(cfg.historyMaxAgeMs); };
-  housekeeping();
+  const housekeeping = () => {
+    db.purgeExpired();
+    db.purgeHistory(cfg.historyMaxAgeMs);
+    stores.refreshStale().catch((e) => errorLog('store_refresh_failed', e));
+  };
   const purge = setInterval(housekeeping, 3600_000).unref();
 
   // Account recovery: a device registered after every approved device was
@@ -84,9 +88,24 @@ export function createApi({ cfg, db, hub, sealer }) {
   });
   // ---------- billing ----------
   const billing = createBilling({ cfg, db, hub });
+  const stores = createStores({ cfg, db, hub });
+  housekeeping();
   const wrapBilling = (fn) => async (req, res, next) => {
-    try { await fn(req, res); } catch (e) { next(e instanceof BillingError ? new HttpError(e.status, e.code, e.message) : e); }
+    try { await fn(req, res); } catch (e) {
+      next(e instanceof BillingError || e instanceof StoreError ? new HttpError(e.status, e.code, e.message) : e);
+    }
   };
+  const storeLimiter = createLimiter({ windowMs: 10 * 60_000, max: 30 });
+  // Store notifications can be larger than ordinary API calls.
+  const bigJson = express.json({ limit: '256kb' });
+  r.post('/billing/apple/notify', bigJson, wrapBilling(async (req, res) => {
+    await stores.appleNotification(req.body);
+    res.json({ ok: true });
+  }));
+  r.post('/billing/google/notify', bigJson, wrapBilling(async (req, res) => {
+    await stores.googleNotification(req.body, req.query.token);
+    res.json({ ok: true });
+  }));
   // Paddle signs the exact bytes, so this route reads the raw body.
   r.post('/billing/webhook', express.raw({ type: '*/*', limit: '256kb' }), wrapBilling((req, res) => {
     billing.handleWebhook(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0), req.get('paddle-signature'));
@@ -223,7 +242,17 @@ export function createApi({ cfg, db, hub, sealer }) {
   // ---------- plans ----------
   r.get('/plans', (_req, res) => res.json({ plans: publicPlans() }));
 
-  r.get('/billing/config', (_req, res) => res.json(billing.publicConfig()));
+  r.get('/billing/config', (_req, res) => res.json({ ...billing.publicConfig(), stores: stores.publicConfig() }));
+  // The phone app reports an App Store or Google Play purchase (or a restore).
+  r.post('/billing/store/verify', userAuth, wrapBilling(async (req, res) => {
+    if (!storeLimiter.take(req.user.id)) fail(429, 'rate_limited', 'Too many attempts');
+    const user = await stores.verify(req.user, {
+      store: String(req.body.store || ''),
+      transactionId: req.body.transactionId != null ? String(req.body.transactionId) : undefined,
+      purchaseToken: req.body.purchaseToken != null ? String(req.body.purchaseToken) : undefined,
+    });
+    res.json({ user: publicUser(user) });
+  }));
   r.post('/billing/checkout', userAuth, wrapBilling((req, res) => {
     res.json(billing.checkout(req.user, String(req.body.plan || ''), String(req.body.interval || '')));
   }));
@@ -296,8 +325,8 @@ export function createApi({ cfg, db, hub, sealer }) {
   r.delete('/me', userAuth, async (req, res) => {
     await confirmIdentity(req.user, req.body || {});
     // Stop billing first; if that fails, keep the account so it can be retried.
-    try { await billing.cancelNow(req.user); } catch (e) {
-      if (e instanceof BillingError) fail(e.status, e.code, `Your subscription couldn’t be cancelled, so the account wasn’t deleted. ${e.message}`);
+    try { await billing.cancelNow(req.user); await stores.cancelForDeletion(req.user); } catch (e) {
+      if (e instanceof BillingError || e instanceof StoreError) fail(e.status, e.code, `Your subscription couldn’t be cancelled, so the account wasn’t deleted. ${e.message}`);
       throw e;
     }
     const devices = db.listDevices(req.user.id);

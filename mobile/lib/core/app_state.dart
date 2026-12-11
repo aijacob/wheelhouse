@@ -9,6 +9,7 @@ import 'api.dart';
 import 'host_platform.dart';
 import 'identity.dart';
 import 'models.dart';
+import 'purchases.dart';
 import 'session.dart';
 import 'signal.dart';
 import 'trust.dart';
@@ -37,6 +38,9 @@ class AppState extends ChangeNotifier {
   Future<void> boot() async {
     await api.load();
     identity = await Identity.load();
+    // App Store and Google Play deliver unfinished purchases at launch.
+    Purchases.instance.onPlanChanged = (_) => notifyListeners();
+    Purchases.instance.start();
     if (!api.signedIn) return;
     await ensureDevice();
     _connect();
@@ -104,6 +108,9 @@ class AppState extends ChangeNotifier {
         }
         notifyListeners();
         break;
+      case 'account.changed':
+        refreshUser();
+        break;
       case 'devices.changed':
       case 'device.trusted':
         await refresh();
@@ -116,6 +123,15 @@ class AppState extends ChangeNotifier {
         await _onIncoming(m);
         break;
     }
+  }
+
+  /// The plan can change from a store, the website or the server.
+  Future<void> refreshUser() async {
+    try {
+      final r = await api.get('/me');
+      await api.setUser((r['user'] as Map).cast<String, dynamic>());
+      notifyListeners();
+    } catch (_) {}
   }
 
   Future<void> refresh() async {

@@ -367,7 +367,7 @@ main.page { max-width: 980px; margin: 0 auto; padding: clamp(20px, 4vw, 48px) cl
 .add-device .way p { color: var(--ink-2); font-size: var(--fs-sm); }
 .plan-usage { grid-column: 1 / -1; margin-top: -16px; color: var(--ink-2); font-size: var(--fs-sm); }
 .plan-usage.full { color: var(--port); }
-.settings .warn { color: var(--port); font-size: var(--fs-sm); margin-top: 4px; }
+.settings .warn, dialog .warn { color: var(--port); font-size: var(--fs-sm); margin-top: 4px; }
 .choices { border: 0; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; }
 .choices legend { font-weight: 600; font-size: var(--fs-sm); margin-bottom: 4px; }
 .choice { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: var(--fs-sm); cursor: pointer; }

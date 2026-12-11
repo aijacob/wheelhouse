@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadBillingConfig } from './billing.js';
+import { loadStoreConfig } from './stores.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -53,6 +54,7 @@ export function loadConfig(env = process.env) {
   // Key for encrypting secrets at rest (TOTP seeds). Losing it disables 2FA
   // for everyone, so back it up with the database.
   cfg.billing = loadBillingConfig(env);
+  cfg.stores = loadStoreConfig(env);
   cfg.dataKey = env.DATA_KEY || '';
   if (!cfg.dataKey) {
     if (cfg.env === 'production') throw new Error('DATA_KEY must be set in production');

@@ -32,7 +32,7 @@
         <tr><td>Devices</td><td>The name you give each device, its platform (for example Windows or Android), what it can do, its public key, which device approved it and when it was last online. A removed device stays as a short record so its key can’t be reused.</td><td>You delete the account</td></tr>
         <tr><td>Session log</td><td>Which device connected to which, when, for how long and how it ended.</td><td>90 days</td></tr>
         <tr><td>Security activity</td><td>Sign-ins, failed sign-ins, password and two-step changes and device changes, with the IP address involved. You can see it under Account and security.</td><td>90 days</td></tr>
-        <tr><td>Billing</td><td>For a paid plan: your plan, its status and renewal date, and the customer and subscription IDs Paddle gives us. Paddle holds your payment details, billing address and invoices; we never see your card number.</td><td>You delete the account</td></tr>
+        <tr><td>Billing</td><td>For a paid plan: your plan, its status and renewal date, and the customer and subscription IDs Paddle gives us. Paddle, Apple or Google, whichever you paid through, holds your payment details and invoices; we never see your card number. For App Store and Google Play purchases we store the transaction ID or purchase token they give us.</td><td>You delete the account</td></tr>
         <tr><td>Server logs</td><td>Security events such as failed sign-ins and blocked requests, with IP addresses, so we can spot abuse.</td><td>Overwritten as the logs rotate</td></tr>
       </tbody>
     </table>
@@ -41,7 +41,7 @@
     <p>Wheelhouse doesn’t use cookies or tracking of any kind. The web app keeps your sign-in tokens and this device’s key in your browser’s local storage. The phone and desktop apps keep them in the system’s secure storage. Signing out removes them.</p>
 
     <h2>Who else is involved</h2>
-    <p>The server runs with a hosting provider that stores the data above on our behalf. Paid plans are sold through Paddle (Paddle.com Market Limited), which acts as the merchant of record: it processes the payment and handles tax under its own <a href="https://www.paddle.com/legal/privacy">privacy policy</a>. To find a direct route between your devices, they contact a public STUN server (by default one run by Google), which sees their IP addresses but nothing else. We don’t sell or share your data with anyone else, and we only disclose it when the law requires us to.</p>
+    <p>The server runs with a hosting provider that stores the data above on our behalf. Paid plans are sold through Paddle (Paddle.com Market Limited), which acts as the merchant of record: it processes the payment and handles tax under its own <a href="https://www.paddle.com/legal/privacy">privacy policy</a>. In the phone apps, Apple or Google processes the payment instead, and we ask them for the subscription’s status. To find a direct route between your devices, they contact a public STUN server (by default one run by Google), which sees their IP addresses but nothing else. We don’t sell or share your data with anyone else, and we only disclose it when the law requires us to.</p>
 
     <h2>Deleting your data</h2>
     <p>Open Account and security and choose Delete account. Any subscription is cancelled, then everything in the table above except server logs is erased straight away and every device is signed out. Paddle keeps its own payment records, which tax law requires. You can also remove a single device from the device list at any time.</p>

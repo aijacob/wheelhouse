@@ -12,7 +12,8 @@
 //   3. Changing plan updates the subscription through the API; managing
 //      payment details or cancelling opens Paddle's customer portal.
 import crypto from 'node:crypto';
-import { PLANS, planFor } from './plans.js';
+import { planFor } from './plans.js';
+import { liveSubscriptions, recomputePlan } from './entitlements.js';
 import { securityLog, errorLog } from './log.js';
 
 const SIGNATURE_TOLERANCE_S = 300;
@@ -76,8 +77,7 @@ export function createBilling({ cfg, db, hub, fetchImpl = fetch }) {
     if (!INTERVALS.has(interval)) throw new BillingError(400, 'invalid_interval', 'Choose monthly or yearly billing');
     return b.prices[plan][interval];
   };
-  const hasLiveSubscription = (u) => !!u.billing_subscription && u.plan !== 'free' && u.plan_status !== 'canceled';
-
+  const livePaddle = (u) => liveSubscriptions(db, u.id).find((x) => x.source === 'paddle') || null;
   async function paddle(method, path, body) {
     let res;
     try {
@@ -99,35 +99,36 @@ export function createBilling({ cfg, db, hub, fetchImpl = fetch }) {
     return json;
   }
 
+  const STATUS = { active: 'active', trialing: 'active', past_due: 'past_due', paused: 'paused', canceled: 'canceled' };
+
   function applySubscription(sub, occurredAt) {
-    const user = userFromCustomData(sub.custom_data)
-      || (sub.id && db.findUserBySubscription(sub.id))
+    if (!sub?.id) return;
+    const existing = db.findSubscription('paddle', sub.id);
+    const user = (existing && db.findUser(existing.user_id))
+      || userFromCustomData(sub.custom_data)
       || (sub.customer_id && db.findUserByCustomer(sub.customer_id));
-    if (!user) { securityLog('billing_unmatched', { subscription: sub.id }); return; }
-    if (user.billing_updated_at && occurredAt < user.billing_updated_at) return; // an older event arrived late
-    // A second subscription for someone who already has one: keep the live one.
-    if (user.billing_subscription && user.billing_subscription !== sub.id && hasLiveSubscription(user) && sub.status !== 'active') return;
+    if (!user) { securityLog('billing_unmatched', { source: 'paddle', subscription: sub.id }); return; }
 
     const item = (sub.items || []).map((i) => priceToPlan.get(i?.price?.id)).find(Boolean);
-    const live = ['active', 'trialing', 'past_due'].includes(sub.status);
-    const plan = live && item ? item.plan : 'free';
+    const status = STATUS[sub.status] || 'expired';
     const ms = (t) => (t ? Date.parse(t) || null : null);
-    const before = user.plan;
-    db.setBilling(user.id, {
-      plan,
-      status: sub.status || null,
-      renewsAt: live ? ms(sub.next_billed_at) : null,
+    db.upsertSubscription({
+      userId: user.id, source: 'paddle', externalId: sub.id,
+      product: item ? `${item.plan}.${item.interval}` : existing?.product,
+      plan: item?.plan || existing?.plan || 'free',
+      status,
+      renewsAt: status === 'active' || status === 'past_due' ? ms(sub.next_billed_at) : null,
       cancelsAt: sub.scheduled_change?.action === 'cancel' ? ms(sub.scheduled_change.effective_at) : null,
-      customer: sub.customer_id || user.billing_customer,
-      subscription: sub.id || user.billing_subscription,
-      updatedAt: occurredAt,
+      updatedAt: occurredAt, // an older event arriving late doesn't overwrite a newer one
     });
-    if (before !== plan) {
-      db.logEvent(user.id, 'plan_changed', PLANS[plan].name, null);
-      securityLog('plan_changed', { user: user.id, from: before, to: plan, status: sub.status });
-    }
-    hub.notifyUser(user.id, { type: 'account.changed' });
+    db.setPaddleIds(user.id, sub.customer_id, status === 'canceled' ? null : sub.id);
+    recomputePlan({ db, hub }, user.id);
   }
+
+  const storeName = { apple: 'the App Store', google: 'Google Play' };
+  const elsewhere = (sub) => new BillingError(409, 'has_subscription', sub.source === 'paddle'
+    ? 'You already have a subscription. Change plan from Account and security.'
+    : `Your subscription is billed through ${storeName[sub.source]}. Change or cancel it there, on the device you bought it on.`);
 
   return {
     enabled,
@@ -140,7 +141,8 @@ export function createBilling({ cfg, db, hub, fetchImpl = fetch }) {
     checkout(user, plan, interval) {
       need();
       const priceId = priceFor(plan, interval);
-      if (hasLiveSubscription(user)) throw new BillingError(409, 'has_subscription', 'You already have a subscription. Change plan from Account and security.');
+      const live = liveSubscriptions(db, user.id)[0];
+      if (live) throw elsewhere(live);
       return {
         priceId,
         customer: user.billing_customer ? { id: user.billing_customer } : { email: user.email },
@@ -151,8 +153,13 @@ export function createBilling({ cfg, db, hub, fetchImpl = fetch }) {
     async changePlan(user, plan, interval) {
       need();
       const priceId = priceFor(plan, interval);
-      if (!hasLiveSubscription(user)) throw new BillingError(409, 'no_subscription', 'Choose a plan on the pricing page first.');
-      const r = await paddle('PATCH', `/subscriptions/${encodeURIComponent(user.billing_subscription)}`, {
+      const sub = livePaddle(user);
+      if (!sub) {
+        const other = liveSubscriptions(db, user.id)[0];
+        if (other) throw elsewhere(other);
+        throw new BillingError(409, 'no_subscription', 'Choose a plan on the pricing page first.');
+      }
+      const r = await paddle('PATCH', `/subscriptions/${encodeURIComponent(sub.external_id)}`, {
         items: [{ price_id: priceId, quantity: 1 }],
         proration_billing_mode: 'prorated_immediately',
       });
@@ -163,8 +170,9 @@ export function createBilling({ cfg, db, hub, fetchImpl = fetch }) {
     async portalUrl(user) {
       need();
       if (!user.billing_customer) throw new BillingError(409, 'no_customer', 'There’s no billing account to manage yet.');
+      const sub = livePaddle(user);
       const r = await paddle('POST', `/customers/${encodeURIComponent(user.billing_customer)}/portal-sessions`,
-        user.billing_subscription ? { subscription_ids: [user.billing_subscription] } : {});
+        sub ? { subscription_ids: [sub.external_id] } : {});
       const url = r?.data?.urls?.general?.overview;
       if (!url) throw new BillingError(502, 'billing_failed', 'The payment provider didn’t return a link.');
       return url;
@@ -172,9 +180,10 @@ export function createBilling({ cfg, db, hub, fetchImpl = fetch }) {
 
     // Used when an account is deleted, so nobody keeps paying for it.
     async cancelNow(user) {
-      if (!hasLiveSubscription(user)) return;
+      const sub = livePaddle(user);
+      if (!sub) return;
       if (!enabled) throw new BillingError(503, 'billing_off', 'This account has a subscription that can’t be cancelled right now. Try again later.');
-      await paddle('POST', `/subscriptions/${encodeURIComponent(user.billing_subscription)}/cancel`, { effective_from: 'immediately' });
+      await paddle('POST', `/subscriptions/${encodeURIComponent(sub.external_id)}/cancel`, { effective_from: 'immediately' });
     },
 
     handleWebhook(rawBody, signatureHeader) {

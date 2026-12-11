@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startServer, client, newKeys, signupAndDevice, connectWs } from './helpers.js';
 import { endorsementMessage } from '../src/crypto.js';
-import { PLANS, PLAN_ORDER } from '../src/plans.js';
+import { PLANS, PLAN_ORDER, STORE_PRODUCTS } from '../src/plans.js';
 
 // Free plan, with time limits shrunk 600x: a 60-minute session lasts 6 s
 // and the five-minute warning arrives after 5.5 s.
@@ -69,6 +69,14 @@ test('free accounts get one session at a time, and sessions end at the time limi
   t.sendJson({ type: 'session.request', to: a.device.id, ref: 'c' });
   await t.next('session.pending');
   host.close(); p.close(); t.close();
+});
+
+test('the phone app uses the same store product ids', () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const dart = fs.readFileSync(path.join(here, '..', '..', 'mobile', 'lib', 'core', 'purchases.dart'), 'utf8');
+  for (const [id, { plan, interval }] of Object.entries(STORE_PRODUCTS)) {
+    assert.ok(dart.includes(`'${id}': ('${plan}', '${interval}')`), id);
+  }
 });
 
 test('pricing page shows the same prices and limits as plans.js', () => {

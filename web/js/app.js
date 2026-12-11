@@ -655,6 +655,8 @@ function planBody() {
 
   const row = h('div.row', { style: { marginTop: '12px' } });
   if (plan.id === 'free') row.append(pricingLink('See plans', 'a.button.primary'));
+  else if (plan.source === 'apple') body.append(h('p.desc', 'Billed through the App Store. Change or cancel it on your iPhone or iPad: Settings, your name, Subscriptions.'));
+  else if (plan.source === 'google') body.append(h('p.desc', 'Billed through Google Play. Change or cancel it in the Play Store app: your profile, Payments and subscriptions.'));
   else if (user.canManageBilling) {
     row.append(h('button.primary', { onclick: changePlanFlow }, 'Change plan'), h('button', { onclick: openPortal }, 'Payment and invoices'));
   } else body.append(h('p.desc', 'Included by this Wheelhouse server.'));
@@ -708,7 +710,9 @@ async function deleteAccountFlow() {
   const ok = await dialog({
     title: 'Delete your Wheelhouse account?',
     body: h('div',
-      user.plan?.id !== 'free' && user.canManageBilling ? h('p', 'Your subscription is cancelled at the same time, with no further charges.') : null,
+      user.plan?.source === 'apple'
+        ? h('p.warn', 'Your App Store subscription keeps renewing until you cancel it yourself: on your iPhone or iPad, open Settings, your name, Subscriptions. Apple doesn’t let us cancel it for you.')
+        : user.plan?.id !== 'free' && user.plan?.source ? h('p', 'Your subscription is cancelled at the same time, with no further charges.') : null,
       h('p', `This erases ${user.email}, signs out all ${app.roster.devices.length === 1 ? 'of your devices' : `${app.roster.devices.length} of your devices`} and removes your session history. You can sign up again later with the same email.`),
       h('label.field', 'Password', pw),
       user.twoFactor ? h('label.field', 'Code from your authenticator app', code) : null),

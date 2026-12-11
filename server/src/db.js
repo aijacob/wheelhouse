@@ -24,8 +24,29 @@ CREATE TABLE IF NOT EXISTS users (
   plan_cancels_at INTEGER,
   billing_customer     TEXT,         -- Paddle customer id
   billing_subscription TEXT,         -- Paddle subscription id
-  billing_updated_at   INTEGER       -- time of the newest billing event applied
+  billing_updated_at   INTEGER,      -- unused since subscriptions moved to their own table
+  plan_source     TEXT,              -- where the current paid plan is billed: paddle | apple | google
+  plan_product    TEXT               -- product of that subscription (store product id, or plan.interval for Paddle)
 );
+
+-- Every paid subscription, whichever store sold it. users.plan caches the
+-- best live one (see entitlements.js).
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source       TEXT NOT NULL,        -- paddle | apple | google
+  external_id  TEXT NOT NULL,        -- Paddle subscription id, Apple original transaction id, Google purchase token
+  product      TEXT,
+  plan         TEXT NOT NULL,
+  status       TEXT NOT NULL,        -- active | grace | past_due | billing_retry | on_hold | paused | pending | canceled | expired | revoked | replaced
+  renews_at    INTEGER,
+  cancels_at   INTEGER,
+  expires_at   INTEGER,
+  environment  TEXT,
+  updated_at   INTEGER NOT NULL,
+  UNIQUE (source, external_id)
+);
+CREATE INDEX IF NOT EXISTS idx_subs_user ON subscriptions(user_id);
 
 -- Billing webhook events already applied, so a replayed event does nothing.
 CREATE TABLE IF NOT EXISTS billing_events (
@@ -106,6 +127,8 @@ export function openDb(file) {
     ['users', 'billing_customer', 'ALTER TABLE users ADD COLUMN billing_customer TEXT'],
     ['users', 'billing_subscription', 'ALTER TABLE users ADD COLUMN billing_subscription TEXT'],
     ['users', 'billing_updated_at', 'ALTER TABLE users ADD COLUMN billing_updated_at INTEGER'],
+    ['users', 'plan_source', 'ALTER TABLE users ADD COLUMN plan_source TEXT'],
+    ['users', 'plan_product', 'ALTER TABLE users ADD COLUMN plan_product TEXT'],
   ];
   for (const [table, column, sql] of migrations) {
     if (!hasColumn.get(table, column)) db.exec(sql);
@@ -114,8 +137,20 @@ export function openDb(file) {
   const q = {
     userByEmail: db.prepare('SELECT * FROM users WHERE email = ?'),
     userById: db.prepare('SELECT * FROM users WHERE id = ?'),
-    setBilling: db.prepare(`UPDATE users SET plan = ?, plan_status = ?, plan_renews_at = ?, plan_cancels_at = ?,
-                            billing_customer = ?, billing_subscription = ?, billing_updated_at = ? WHERE id = ?`),
+    setPlanCache: db.prepare('UPDATE users SET plan = ?, plan_source = ?, plan_product = ?, plan_status = ?, plan_renews_at = ?, plan_cancels_at = ? WHERE id = ?'),
+    setPaddleIds: db.prepare('UPDATE users SET billing_customer = coalesce(?, billing_customer), billing_subscription = coalesce(?, billing_subscription) WHERE id = ?'),
+    upsertSub: db.prepare(`INSERT INTO subscriptions (user_id, source, external_id, product, plan, status, renews_at, cancels_at, expires_at, environment, updated_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           ON CONFLICT (source, external_id) DO UPDATE SET
+                             product = excluded.product, plan = excluded.plan, status = excluded.status, renews_at = excluded.renews_at,
+                             cancels_at = excluded.cancels_at, expires_at = excluded.expires_at, environment = excluded.environment,
+                             updated_at = excluded.updated_at
+                           WHERE excluded.updated_at >= subscriptions.updated_at`),
+    subByExternal: db.prepare('SELECT * FROM subscriptions WHERE source = ? AND external_id = ?'),
+    subsByUser: db.prepare('SELECT * FROM subscriptions WHERE user_id = ? ORDER BY updated_at DESC'),
+    setSubStatus: db.prepare('UPDATE subscriptions SET status = ?, updated_at = ? WHERE source = ? AND external_id = ?'),
+    staleStoreSubs: db.prepare(`SELECT * FROM subscriptions WHERE source IN ('apple', 'google')
+                                AND status IN ('active', 'grace', 'past_due') AND expires_at IS NOT NULL AND expires_at < ? LIMIT ?`),
     userBySubscription: db.prepare('SELECT * FROM users WHERE billing_subscription = ?'),
     userByCustomer: db.prepare('SELECT * FROM users WHERE billing_customer = ?'),
     insertBillingEvent: db.prepare('INSERT OR IGNORE INTO billing_events (id, received_at) VALUES (?, ?)'),
@@ -185,8 +220,16 @@ export function openDb(file) {
       q.insertUser.run(id, email, name, passHash, now());
       return q.userById.get(id);
     },
-    setBilling: (id, b) => q.setBilling.run(b.plan, b.status ?? null, b.renewsAt ?? null, b.cancelsAt ?? null,
-      b.customer ?? null, b.subscription ?? null, b.updatedAt ?? now(), id),
+    setPlanCache: (id, c) => q.setPlanCache.run(c.plan, c.source ?? null, c.product ?? null, c.status ?? null, c.renewsAt ?? null, c.cancelsAt ?? null, id),
+    setPaddleIds: (id, customer, subscription) => q.setPaddleIds.run(customer ?? null, subscription ?? null, id),
+    // Inserts or updates a subscription unless a newer update is already stored.
+    // The owner (user_id) of an existing row never changes.
+    upsertSubscription: (s) => q.upsertSub.run(s.userId, s.source, s.externalId, s.product ?? null, s.plan, s.status,
+      s.renewsAt ?? null, s.cancelsAt ?? null, s.expiresAt ?? null, s.environment ?? null, s.updatedAt ?? now()),
+    findSubscription: (source, externalId) => q.subByExternal.get(source, externalId) ?? null,
+    subscriptionsFor: (userId) => q.subsByUser.all(userId),
+    setSubscriptionStatus: (source, externalId, status) => q.setSubStatus.run(status, now(), source, externalId),
+    staleStoreSubscriptions: (before, limit = 50) => q.staleStoreSubs.all(before, limit),
     // True the first time an event id is seen.
     claimBillingEvent: (eventId) => q.insertBillingEvent.run(eventId, now()).changes === 1,
     setUserName: (id, name) => q.updateUserName.run(name, id),
@@ -276,5 +319,5 @@ export function publicDevice(row, online = false) {
 
 export const publicUser = (u) => ({
   id: u.id, email: u.email, name: u.name, createdAt: u.created_at, twoFactor: !!u.totp_enabled,
-  plan: planInfo(u), canManageBilling: !!u.billing_customer,
+  plan: planInfo(u), canManageBilling: u.plan_source === 'paddle' && !!u.billing_customer,
 });

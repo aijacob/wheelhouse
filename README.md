@@ -18,7 +18,7 @@ Private repository. Copyright © 2026 Athul Iyju Jacob. All rights reserved.
 
 ## Plans
 
-No ads on any plan. Free covers 3 devices with one 60-minute session at a time. Plus ($2.49 a month or $24 a year) covers 10 devices and 3 sessions with no time limit. Pro ($4.99 a month or $48 a year) covers 50 devices, 10 sessions and business use. Billing runs through Paddle; setup is in [docs/DEPLOY.md](docs/DEPLOY.md#paid-plans-paddle).
+No ads on any plan. Free covers 3 devices with one 60-minute session at a time. Plus ($2.49 a month or $24 a year) covers 10 devices and 3 sessions with no time limit. Pro ($4.99 a month or $48 a year) covers 50 devices, 10 sessions and business use. Billing runs through Paddle on the web and through the App Store and Google Play in the phone apps; setup is in [docs/DEPLOY.md](docs/DEPLOY.md#paid-plans-paddle).
 
 ## What each device can do
 

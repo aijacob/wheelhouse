@@ -83,7 +83,47 @@ Paddle sells the subscriptions as merchant of record, so it handles VAT and sale
 
 Test the whole flow in the sandbox with Paddle's test card before switching to production. Sandbox and production have separate tokens, keys and price IDs.
 
-The phone apps show the plan but don't sell it: Apple and Google require their own in-app payments for subscriptions bought inside an app, so upgrades happen on the website.
+## In-app purchases (iPhone and Android)
+
+The phone apps sell the same plans through Apple's and Google's own purchase sheets, as their store rules require. Whichever way someone pays, the server records it as one subscription and the plan applies on every device. A person can only have one live subscription: the website checkout and the apps both refuse a second one and point to where the first is billed.
+
+The product IDs are fixed in `server/src/plans.js` and `mobile/lib/core/purchases.dart` (a test keeps them equal):
+
+| Product ID | Plan | Period |
+|---|---|---|
+| `wheelhouse.plus.monthly` | Plus | 1 month |
+| `wheelhouse.plus.yearly` | Plus | 1 year |
+| `wheelhouse.pro.monthly` | Pro | 1 month |
+| `wheelhouse.pro.yearly` | Pro | 1 year |
+
+### App Store Connect
+
+1. Accept the Paid Apps agreement and fill in banking and tax. Join the App Store Small Business Program so Apple's commission is 15% rather than 30%.
+2. Under the app, **Subscriptions**: create one group, "Wheelhouse", with the four products above. Rank Pro above Plus inside the group so Apple treats Plus to Pro as an upgrade. Pick prices at or near the website's ($2.49, $24, $4.99, $48), add a display name and description for each, and a review screenshot of the Plans screen.
+3. **App Information**, App Store Server Notifications: set Version 2 and the URL `https://YOUR_DOMAIN/api/billing/apple/notify` for both production and sandbox.
+4. **Users and Access**, Integrations, In-App Purchase: generate a key. Put its key ID, the issuer ID and the contents of the `.p8` file in `.env`.
+5. Test with a sandbox account or TestFlight. The server tries Apple's production API first and falls back to the sandbox, as Apple recommends, so one server handles both.
+
+### Google Play Console
+
+1. Set up a payments profile (merchant account).
+2. **Monetize, Subscriptions**: create four subscriptions with the product IDs above, each with one auto-renewing base plan (monthly or yearly) at the matching price.
+3. In Google Cloud, create a service account and a JSON key. In the Play Console, **Users and permissions**, invite its email with "View financial data" and "Manage orders and subscriptions".
+4. Real-time notifications: in Google Cloud Pub/Sub, create a topic, give `google-play-developer-notifications@system.gserviceaccount.com` the Publisher role on it, and add a push subscription to `https://YOUR_DOMAIN/api/billing/google/notify?token=GOOGLE_RTDN_TOKEN` (any long random string, also set in `.env`). In the Play Console, **Monetization setup**, enter the topic name.
+5. Test with license testers on an internal testing track.
+
+| Variable | Value |
+|---|---|
+| `APPLE_BUNDLE_ID` | `ae.oldport.wheelhouse` (default) |
+| `APPLE_IAP_KEY_ID`, `APPLE_IAP_ISSUER_ID` | from the In-App Purchase key |
+| `APPLE_IAP_PRIVATE_KEY` | the `.p8` contents on one line, newlines written as `\n` |
+| `GOOGLE_PLAY_PACKAGE` | `ae.oldport.wheelhouse` (default) |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | the service account key, as JSON or base64 |
+| `GOOGLE_RTDN_TOKEN` | the random string in the push URL |
+
+How purchases are checked: the app sends the transaction ID (Apple) or purchase token (Google) to `/api/billing/store/verify`, and the server looks it up with Apple or Google using its own credentials before changing anything. Notifications only prompt the same lookup, and an hourly job rechecks subscriptions whose period ended without word from the store. A purchase belongs to the first account that registers it, and the app tags each purchase with the account ID, so one person's receipt can't unlock another account.
+
+Deleting an account cancels Paddle and Google Play subscriptions automatically. Apple doesn't allow that, so the apps and the web tell the person to cancel in their Apple ID settings first.
 
 ## Before you open sign-ups
 
