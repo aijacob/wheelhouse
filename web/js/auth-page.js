@@ -4,8 +4,12 @@ import { login, signup, loadState, isSignedIn } from './api.js';
 let mode = 'signin';
 let pending = null; // credentials waiting for a TOTP code
 
+// Where to go after signing in. Only pages on this site, never a full URL.
+const nextParam = new URLSearchParams(location.search).get('next') || '';
+const next = /^checkout\?plan=(plus|pro)&interval=(monthly|yearly)$/.test(nextParam) ? nextParam : 'app.html';
+
 await loadState();
-if (isSignedIn()) location.replace('app.html');
+if (isSignedIn()) location.replace(next);
 
 const form = $('#auth-form');
 const err = $('#auth-error');
@@ -50,7 +54,7 @@ form.addEventListener('submit', async (e) => {
   try {
     if (mode === 'signup') await signup(email, password, form.name.value.trim() || undefined);
     else await login(email, password);
-    location.replace('app.html');
+    location.replace(next);
   } catch (e2) {
     if (e2.code === 'totp_required') {
       pending = { email, password };
@@ -75,7 +79,7 @@ $('#totp-form').addEventListener('submit', async (e) => {
   btn.classList.add('busy');
   try {
     await login(pending.email, pending.password, code);
-    location.replace('app.html');
+    location.replace(next);
   } catch (e2) {
     showError(terr, e2.message);
   } finally {

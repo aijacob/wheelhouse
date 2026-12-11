@@ -2,7 +2,7 @@
 // files, apps, screens, quality).
 
 import { h, svgIcon, toast, formatBytes, isTouchDevice } from './util.js';
-import { api } from './api.js';
+import { api, currentUser } from './api.js';
 import { ControllerSession, SessionError } from './session.js';
 import { attachInput } from './input.js';
 
@@ -124,6 +124,11 @@ export function openViewer({ root, target, app, onExit }) {
       rejected: `${target.name} declined the request.`,
       timeout: `Nobody answered on ${target.name}.`,
       ended: 'The session was closed.',
+      'plan-time-limit': (() => {
+        const plan = currentUser()?.plan;
+        const minutes = plan?.limits?.sessionMinutes || 60;
+        return `${plan?.name || 'Free'} sessions last up to ${minutes} minutes. Reconnect to start a new one. Paid plans have no time limit.`;
+      })(),
     };
   }
 
@@ -501,9 +506,17 @@ export function openViewer({ root, target, app, onExit }) {
     close();
     onExit();
   }
+  // The server warns before a plan's time limit ends the session.
+  const offNotice = app.signal.on('session.notice', (m) => {
+    if (m.code === 'ending_soon' && session && m.sessionId === session.sessionId) {
+      toast(`This session ends in ${m.minutesLeft} minutes (your plan’s time limit). Reconnect afterwards to keep going.`, { ms: 9000 });
+    }
+  });
+
   function close() {
     if (closed) return;
     closed = true;
+    offNotice();
     teardown();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     navigator.keyboard?.unlock?.();

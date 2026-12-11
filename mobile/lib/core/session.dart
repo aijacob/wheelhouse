@@ -39,6 +39,7 @@ String rejectText(String? reason) => const {
       'security': 'That device couldn’t verify this one, so it refused the connection.',
       'screen-capture-failed': 'That computer couldn’t capture its screen.',
       'ended': 'Session ended.',
+      'plan-time-limit': 'Your plan’s session time limit was reached. Reconnect to start a new session.',
     }[reason] ??
     'Session ended (${reason ?? 'unknown'}).';
 

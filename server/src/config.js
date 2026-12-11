@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadBillingConfig } from './billing.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -16,7 +17,9 @@ export function loadConfig(env = process.env) {
     jwtSecret: env.JWT_SECRET || '',
     allowSignup: env.ALLOW_SIGNUP !== 'false',
     trustProxy: env.TRUST_PROXY === 'true',
-    maxDevicesPerUser: Number(env.MAX_DEVICES || 25),
+    maxDevicesPerUser: Number(env.MAX_DEVICES || 100), // hard ceiling above every plan
+    defaultPlan: env.DEFAULT_PLAN || 'free',
+    sessionTimeScale: Number(env.SESSION_TIME_SCALE || 1), // for tests only
     signupsPerHourPerIp: Number(env.SIGNUP_LIMIT || 10),
     apiRequestsPerMinute: Number(env.API_RATE_LIMIT || 300),
     // Wait before a device becomes trusted when an account lost all its
@@ -49,6 +52,7 @@ export function loadConfig(env = process.env) {
 
   // Key for encrypting secrets at rest (TOTP seeds). Losing it disables 2FA
   // for everyone, so back it up with the database.
+  cfg.billing = loadBillingConfig(env);
   cfg.dataKey = env.DATA_KEY || '';
   if (!cfg.dataKey) {
     if (cfg.env === 'production') throw new Error('DATA_KEY must be set in production');

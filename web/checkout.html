@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Checkout | Wheelhouse</title>
+  <meta name="theme-color" content="#16232a">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <!-- Paddle's checkout. Only this page may load it (see CHECKOUT_CSP in server/src/index.js). -->
+  <script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+  <script type="module" src="js/checkout.js"></script>
+</head>
+<body>
+  <header class="site-bar">
+    <a class="wordmark" href="./"><svg class="icon"><use href="icons.svg#helm"/></svg>Wheelhouse</a>
+  </header>
+  <main class="checkout">
+    <h1 id="co-title">Opening secure checkout</h1>
+    <p id="co-text">Paddle, our payment provider, handles the payment.</p>
+    <p class="row" id="co-actions"><a class="button" href="pricing">Back to pricing</a></p>
+  </main>
+</body>
+</html>

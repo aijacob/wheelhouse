@@ -73,8 +73,10 @@ All messages are JSON with a `type` field.
 | `session.incoming` | `sessionId`, `from{id,name,platform}`, `mode` | a controller wants this host |
 | `session.pending` | `sessionId`, `to` | request delivered to the host |
 | `session.accepted` | `sessionId` | host accepted; wait for its offer |
-| `session.rejected` | `sessionId`, `reason` | host declined, or is offline / busy |
-| `session.end` | `sessionId`, `reason` | the other side ended or dropped |
+| `session.rejected` | `sessionId`, `reason`, `message?` | host declined, or is offline / busy, or the plan's session limit is reached (`plan_sessions`) |
+| `session.end` | `sessionId`, `reason` | the other side ended or dropped, or the plan's time limit ran out (`plan-time-limit`) |
+| `session.notice` | `sessionId`, `code`, `minutesLeft` | `ending_soon`: the plan's time limit ends the session in a few minutes |
+| `account.changed` | | the account's plan changed; fetch `/api/me` |
 | `signal` | `sessionId`, `data` | relayed SDP or ICE from the peer |
 | `error` | `code`, `message`, `ref?` | |
 | `revoked` | | this device was removed from the account |
@@ -98,6 +100,7 @@ Rules the server enforces:
 - The target must be online, have `caps.host`, and have `allowControl` on.
 - `signal` is relayed only between the two members of an accepted session.
 - A pending request expires after 45 seconds.
+- The account's plan caps sessions open at once (pending or active), and on Free ends each session after 60 minutes (see `server/src/plans.js`).
 - When either device disconnects, the other receives `session.end`.
 
 ### Session start

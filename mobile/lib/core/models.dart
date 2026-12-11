@@ -88,18 +88,52 @@ class Roster {
 }
 
 class User {
-  User({required this.id, required this.email, required this.name, required this.twoFactor});
+  User({required this.id, required this.email, required this.name, required this.twoFactor, Plan? plan}) : plan = plan ?? Plan.free;
   final String id;
   final String email;
   final String name;
   final bool twoFactor;
+  final Plan plan;
   factory User.fromJson(Map<String, dynamic> j) => User(
         id: j['id'] as String,
         email: j['email'] as String,
         name: (j['name'] as String?) ?? '',
         twoFactor: j['twoFactor'] == true,
+        plan: j['plan'] is Map ? Plan.fromJson((j['plan'] as Map).cast<String, dynamic>()) : null,
       );
-  Map<String, dynamic> toJson() => {'id': id, 'email': email, 'name': name, 'twoFactor': twoFactor};
+  Map<String, dynamic> toJson() => {'id': id, 'email': email, 'name': name, 'twoFactor': twoFactor, 'plan': plan.toJson()};
+}
+
+/// The account's plan and its limits, as the server reports them.
+class Plan {
+  const Plan({required this.id, required this.name, required this.devices, required this.sessions, this.sessionMinutes});
+  final String id;
+  final String name;
+  final int devices;
+  final int sessions;
+  final int? sessionMinutes;
+  static const free = Plan(id: 'free', name: 'Free', devices: 3, sessions: 1, sessionMinutes: 60);
+  factory Plan.fromJson(Map<String, dynamic> j) {
+    final l = (j['limits'] as Map?)?.cast<String, dynamic>() ?? const {};
+    return Plan(
+      id: (j['id'] as String?) ?? 'free',
+      name: (j['name'] as String?) ?? 'Free',
+      devices: (l['devices'] as num?)?.toInt() ?? 3,
+      sessions: (l['sessions'] as num?)?.toInt() ?? 1,
+      sessionMinutes: (l['sessionMinutes'] as num?)?.toInt(),
+    );
+  }
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'limits': {'devices': devices, 'sessions': sessions, 'sessionMinutes': sessionMinutes},
+      };
+
+  String get summary => [
+        '$devices devices',
+        sessions == 1 ? 'one session at a time' : '$sessions sessions at a time',
+        sessionMinutes != null ? 'sessions up to $sessionMinutes minutes' : 'no session time limit',
+      ].join(', ');
 }
 
 String platformName(String p) => const {

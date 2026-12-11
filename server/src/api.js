@@ -8,6 +8,8 @@ import { publicDevice, publicUser, revokedKey } from './db.js';
 import { createLimiter } from './ratelimit.js';
 import { iceServersFor } from './turn.js';
 import { passwordProblem } from './passwords.js';
+import { planFor, publicPlans } from './plans.js';
+import { createBilling, BillingError } from './billing.js';
 import { securityLog, errorLog } from './log.js';
 
 const ACCESS_TTL = 15 * 60;
@@ -80,6 +82,17 @@ export function createApi({ cfg, db, hub, sealer }) {
     if (!apiLimiter.take(req.ip)) return next(new HttpError(429, 'rate_limited', 'Too many requests. Slow down and try again in a minute.'));
     next();
   });
+  // ---------- billing ----------
+  const billing = createBilling({ cfg, db, hub });
+  const wrapBilling = (fn) => async (req, res, next) => {
+    try { await fn(req, res); } catch (e) { next(e instanceof BillingError ? new HttpError(e.status, e.code, e.message) : e); }
+  };
+  // Paddle signs the exact bytes, so this route reads the raw body.
+  r.post('/billing/webhook', express.raw({ type: '*/*', limit: '256kb' }), wrapBilling((req, res) => {
+    billing.handleWebhook(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0), req.get('paddle-signature'));
+    res.json({ ok: true });
+  }));
+
   r.use(express.json({ limit: '32kb' }));
 
   // ---------- auth helpers ----------
@@ -207,6 +220,24 @@ export function createApi({ cfg, db, hub, sealer }) {
     res.json({ ok: true });
   });
 
+  // ---------- plans ----------
+  r.get('/plans', (_req, res) => res.json({ plans: publicPlans() }));
+
+  r.get('/billing/config', (_req, res) => res.json(billing.publicConfig()));
+  r.post('/billing/checkout', userAuth, wrapBilling((req, res) => {
+    res.json(billing.checkout(req.user, String(req.body.plan || ''), String(req.body.interval || '')));
+  }));
+  r.post('/billing/change', userAuth, wrapBilling(async (req, res) => {
+    if (!sensitiveLimiter.take(req.user.id)) fail(429, 'rate_limited', 'Too many attempts');
+    await billing.changePlan(req.user, String(req.body.plan || ''), String(req.body.interval || ''));
+    db.logEvent(req.user.id, 'plan_change_requested', String(req.body.plan), req.ip);
+    res.json({ user: publicUser(db.findUser(req.user.id)) });
+  }));
+  r.post('/billing/portal', userAuth, wrapBilling(async (req, res) => {
+    if (!sensitiveLimiter.take(req.user.id)) fail(429, 'rate_limited', 'Too many attempts');
+    res.json({ url: await billing.portalUrl(req.user) });
+  }));
+
   // ---------- account ----------
   r.get('/me', userAuth, (req, res) => res.json({ user: publicUser(req.user) }));
 
@@ -264,6 +295,11 @@ export function createApi({ cfg, db, hub, sealer }) {
   // sign-in is on). Every device is signed out and the data is erased.
   r.delete('/me', userAuth, async (req, res) => {
     await confirmIdentity(req.user, req.body || {});
+    // Stop billing first; if that fails, keep the account so it can be retried.
+    try { await billing.cancelNow(req.user); } catch (e) {
+      if (e instanceof BillingError) fail(e.status, e.code, `Your subscription couldn’t be cancelled, so the account wasn’t deleted. ${e.message}`);
+      throw e;
+    }
     const devices = db.listDevices(req.user.id);
     db.deleteUser(req.user.id);
     for (const d of devices) hub.revoke(d.id);
@@ -287,7 +323,11 @@ export function createApi({ cfg, db, hub, sealer }) {
     if (!PLATFORMS.has(platform)) fail(400, 'invalid_platform', 'Unknown platform');
     const publicKey = String(req.body.publicKey || '');
     if (!isValidPublicKey(publicKey)) fail(400, 'invalid_key', 'Device key is missing or malformed');
-    if (db.countDevices(req.user.id) >= cfg.maxDevicesPerUser) fail(403, 'device_limit', 'Device limit reached. Remove an old device first.');
+    const plan = planFor(req.user.plan);
+    const cap = Math.min(plan.limits.devices, cfg.maxDevicesPerUser);
+    if (db.countDevices(req.user.id) >= cap) {
+      fail(403, 'plan_devices', `Your ${plan.name} plan includes ${cap} devices. Remove one you no longer use, or change your plan.`);
+    }
 
     const deviceToken = randomToken(32);
     // Only a brand-new account trusts its first device immediately. If the

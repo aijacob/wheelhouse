@@ -16,6 +16,10 @@ Private repository. Copyright © 2026 Athul Iyju Jacob. All rights reserved.
 | `e2e/` | End-to-end tests driving real browsers and the real desktop app | Python Playwright |
 | `docs/` | Protocol, security design, deployment and app store notes | |
 
+## Plans
+
+No ads on any plan. Free covers 3 devices with one 60-minute session at a time. Plus ($2.49 a month or $24 a year) covers 10 devices and 3 sessions with no time limit. Pro ($4.99 a month or $48 a year) covers 50 devices, 10 sessions and business use. Billing runs through Paddle; setup is in [docs/DEPLOY.md](docs/DEPLOY.md#paid-plans-paddle).
+
 ## What each device can do
 
 | | Open other devices | Be opened | Remote input on it | Clipboard | Files | Launch apps |

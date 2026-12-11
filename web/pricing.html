@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pricing | Wheelhouse</title>
+  <meta name="description" content="Wheelhouse is free for up to 3 devices. Plus is $2.49 a month for 10 devices and Pro is $4.99 a month for 50. No ads on any plan.">
+  <meta name="theme-color" content="#16232a">
+  <link rel="canonical" href="https://wheelhouse.oldport.ae/pricing">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Wheelhouse">
+  <meta property="og:title" content="Wheelhouse pricing: free, Plus and Pro">
+  <meta property="og:description" content="Control your computers and phones from each other. Free for 3 devices, from $2.49 a month for more. No ads.">
+  <meta property="og:url" content="https://wheelhouse.oldport.ae/pricing">
+  <meta property="og:image" content="https://wheelhouse.oldport.ae/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="styles.css">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Wheelhouse","url":"https://wheelhouse.oldport.ae/","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows, macOS, Linux, Android, iOS, Web","offers":[
+    {"@type":"Offer","name":"Free","price":"0","priceCurrency":"USD"},
+    {"@type":"Offer","name":"Plus","price":"2.49","priceCurrency":"USD","priceSpecification":{"@type":"UnitPriceSpecification","price":"2.49","priceCurrency":"USD","billingDuration":"P1M"}},
+    {"@type":"Offer","name":"Pro","price":"4.99","priceCurrency":"USD","priceSpecification":{"@type":"UnitPriceSpecification","price":"4.99","priceCurrency":"USD","billingDuration":"P1M"}}]}
+  </script>
+  <script type="module" src="js/pricing.js"></script>
+</head>
+<body>
+  <header class="site-bar">
+    <a class="wordmark" href="./"><svg class="icon"><use href="icons.svg#helm"/></svg>Wheelhouse</a>
+    <a class="button" href="./" id="bar-action">Sign in</a>
+  </header>
+
+  <main class="pricing">
+    <div class="pricing-head">
+      <h1>Plans for any number of devices</h1>
+      <p>Every plan has the full app: encrypted sessions, files, clipboard and two-step sign-in, with no ads. Paying gets you more devices, more sessions at once and no time limit.</p>
+      <div class="interval" role="group" aria-label="Billing period">
+        <button type="button" data-interval="monthly" aria-pressed="false">Monthly</button>
+        <button type="button" data-interval="yearly" aria-pressed="true">Yearly, save 20%</button>
+      </div>
+    </div>
+
+    <div class="plans">
+      <section class="plan" aria-labelledby="p-free">
+        <h2 id="p-free">Free</h2>
+        <p class="price"><span class="amount">$0</span></p>
+        <p class="summary">For trying Wheelhouse on your own devices.</p>
+        <a class="button" href="./#signup" data-cta="free">Create a free account</a>
+        <ul class="limits">
+          <li><strong data-plan-devices="free">3</strong> devices</li>
+          <li><strong data-plan-sessions="free">1</strong> session at a time</li>
+          <li>Sessions up to <strong>60 minutes</strong>, reconnect any time</li>
+          <li>Personal use</li>
+        </ul>
+      </section>
+
+      <section class="plan" aria-labelledby="p-plus">
+        <h2 id="p-plus">Plus</h2>
+        <p class="price"><span class="amount" data-monthly="$2.49" data-yearly="$24">$24</span> <span class="per" data-monthly="a month" data-yearly="a year">a year</span></p>
+        <p class="summary">For everyday use across your home and work devices.</p>
+        <a class="button primary" href="checkout?plan=plus&amp;interval=yearly" data-cta="plus">Choose Plus</a>
+        <ul class="limits">
+          <li><strong data-plan-devices="plus">10</strong> devices</li>
+          <li><strong data-plan-sessions="plus">3</strong> sessions at a time</li>
+          <li>No session time limit</li>
+          <li>Personal use</li>
+        </ul>
+      </section>
+
+      <section class="plan" aria-labelledby="p-pro">
+        <h2 id="p-pro">Pro</h2>
+        <p class="price"><span class="amount" data-monthly="$4.99" data-yearly="$48">$48</span> <span class="per" data-monthly="a month" data-yearly="a year">a year</span></p>
+        <p class="summary">For freelancers and small teams who support their own machines.</p>
+        <a class="button" href="checkout?plan=pro&amp;interval=yearly" data-cta="pro">Choose Pro</a>
+        <ul class="limits">
+          <li><strong data-plan-devices="pro">50</strong> devices</li>
+          <li><strong data-plan-sessions="pro">10</strong> sessions at a time</li>
+          <li>No session time limit</li>
+          <li>Business use and priority email support</li>
+        </ul>
+      </section>
+    </div>
+    <p class="pricing-note" id="billing-note" hidden>Paid plans open soon. Free accounts work today, and you can upgrade from settings once they do.</p>
+
+    <section class="faq" aria-labelledby="faq-title">
+      <h2 id="faq-title">Questions</h2>
+      <dl>
+        <dt>Why does it cost so little?</dt>
+        <dd>Your screen, files and keystrokes go straight between your own devices, so our server only introduces them. That keeps running costs low, and we don’t show ads or sell data to make up the difference.</dd>
+        <dt>Who handles the payment?</dt>
+        <dd>Paddle, our reseller and merchant of record. It takes the payment, shows any sales tax or VAT for your country before you pay, and sends the receipt. We never see your card details.</dd>
+        <dt>What happens if I cancel?</dt>
+        <dd>You keep your plan until the end of the period you paid for, then move to Free. Your devices stay on your account. If you have more than 3, they keep working, but you can’t add another until you’re under the limit.</dd>
+        <dt>Can I change plans later?</dt>
+        <dd>Yes, from Account and security. Moving up takes effect straight away and you pay only the difference for the rest of the period.</dd>
+        <dt>Can I get a refund?</dt>
+        <dd>Yes. Ask within 14 days of a payment and we’ll refund it in full.</dd>
+      </dl>
+    </section>
+
+    <p class="legal-links"><a href="./">Sign in</a> <a href="privacy">Privacy policy</a> <a href="terms">Terms of use</a></p>
+  </main>
+</body>
+</html>

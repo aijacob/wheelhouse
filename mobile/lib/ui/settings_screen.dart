@@ -74,6 +74,11 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
           Text(user?.twoFactor == true ? 'Two-step sign-in is on.' : 'Two-step sign-in is off. Turn it on from Account and security in the web app at ${Uri.parse(AppConfig.serverUrl).host}.',
               style: WH.body(14, color: WH.ink2)),
         ]),
+        if (user != null)
+          // Plans are bought on the web, not in the app (store rules); the app only shows the plan.
+          _section('Plan', 'No ads on any plan.', [
+            Text('${user.plan.name}: ${user.plan.summary}.', style: WH.body(15)),
+          ]),
         if (me != null)
           _section('This phone', 'How your other devices can reach “${me.name}”.', [
             SwitchListTile(

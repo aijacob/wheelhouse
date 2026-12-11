@@ -8,6 +8,7 @@ import { openDb } from './db.js';
 import { createApi } from './api.js';
 import { Hub } from './signaling.js';
 import { makeSealer } from './crypto.js';
+import { setDefaultPlan } from './plans.js';
 
 const CSP = [
   "default-src 'self'",
@@ -22,7 +23,23 @@ const CSP = [
   "form-action 'self'",
 ].join('; ');
 
+// The checkout page is the only page that loads third-party code: Paddle.js
+// and its checkout frame. Everything else keeps the strict policy above.
+const CHECKOUT_CSP = [
+  "default-src 'self'",
+  "script-src 'self' https://cdn.paddle.com",
+  "style-src 'self' 'unsafe-inline' https://cdn.paddle.com",
+  "img-src 'self' data: https://*.paddle.com",
+  "font-src 'self' https://cdn.paddle.com",
+  "connect-src 'self' https://*.paddle.com",
+  "frame-src https://*.paddle.com",
+  "frame-ancestors 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+].join('; ');
+
 export function createServer(cfg = loadConfig()) {
+  setDefaultPlan(cfg.defaultPlan);
   const db = openDb(cfg.dbPath);
   const hub = new Hub({ cfg, db });
   const app = express();
@@ -35,7 +52,7 @@ export function createServer(cfg = loadConfig()) {
       'Referrer-Policy': 'no-referrer',
       'X-Frame-Options': 'DENY',
       'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), clipboard-read=(self), clipboard-write=(self)',
-      'Content-Security-Policy': CSP,
+      'Content-Security-Policy': /^\/checkout(\.html)?$/.test(req.path) ? CHECKOUT_CSP : CSP,
     });
     if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     next();

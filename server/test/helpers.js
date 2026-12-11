@@ -6,7 +6,9 @@ import { loadConfig } from '../src/config.js';
 export async function startServer(overrides = {}) {
   const cfg = loadConfig({
     NODE_ENV: 'test', DB_PATH: ':memory:', JWT_SECRET: 'x'.repeat(48), DATA_KEY: 'k'.repeat(48),
-    TURN_URLS: 'turn:turn.example.com:3478', TURN_SECRET: 'turnsecret', SIGNUP_LIMIT: '1000', ...overrides,
+    TURN_URLS: 'turn:turn.example.com:3478', TURN_SECRET: 'turnsecret', SIGNUP_LIMIT: '1000',
+    // Most tests aren't about plans; plans.test.js starts servers on the Free plan.
+    DEFAULT_PLAN: 'pro', ...overrides,
   });
   const srv = createServer(cfg);
   const addr = await srv.listen(0, '127.0.0.1');

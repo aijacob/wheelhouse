@@ -23,7 +23,8 @@ def free_port():
 def main():
     port = free_port()
     db = tempfile.mktemp(suffix='.db')
-    env = dict(os.environ, PORT=str(port), HOST='127.0.0.1', DB_PATH=db, JWT_SECRET='e2e' * 16, DATA_KEY='d' * 48)
+    env = dict(os.environ, PORT=str(port), HOST='127.0.0.1', DB_PATH=db, JWT_SECRET='e2e' * 16, DATA_KEY='d' * 48,
+               DEFAULT_PLAN='pro')  # plan limits have their own tests (server/test/plans.test.js)
     srv = subprocess.Popen(['node', '--no-warnings', 'src/index.js'], cwd=ROOT / 'server', env=env,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     base = f'http://127.0.0.1:{port}'

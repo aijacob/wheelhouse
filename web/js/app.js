@@ -2,7 +2,7 @@
 
 import { $, h, svgIcon, toast, dialog, timeAgo, platformName } from './util.js';
 import {
-  loadState, isSignedIn, currentUser, currentDevice, saveDevice, logout, api, updateMe, setUser, ApiError,
+  loadState, isSignedIn, currentUser, currentDevice, saveDevice, logout, api, updateMe, setUser, ApiError, API_BASE,
 } from './api.js';
 import { getIdentity, resetIdentity, pairCode, endorsementMessage } from './identity.js';
 import { createTrust } from './trust.js';
@@ -79,6 +79,13 @@ function connectSignal() {
     render();
   });
   sig.on('devices.changed', refreshRoster);
+  sig.on('account.changed', async () => {
+    // Plan changes arrive from the billing webhook.
+    const before = currentUser()?.plan?.id;
+    try { const { user } = await api.get('/me'); await setUser(user); } catch { return; }
+    if (currentUser()?.plan?.id !== before) toast(`You’re on the ${currentUser().plan.name} plan.`, { kind: 'success' });
+    if ((location.hash || '').startsWith('#/settings')) renderSettings(); else render();
+  });
   sig.on('device.trusted', async () => { await refreshRoster(); toast('This device is approved. You can connect now.', { kind: 'success' }); });
   sig.on('device.pending', (m) => {
     if (app.me?.trusted) {
@@ -444,10 +451,28 @@ async function askCode() {
   return code.value;
 }
 
+// Pricing opens in the browser from the desktop app (the page and checkout
+// live on the server, not inside the app).
+const pricingUrl = () => new URL('pricing', API_BASE.endsWith('/') ? API_BASE : `${API_BASE}/`).href;
+const pricingLink = (label, cls = 'a') => h(cls, { href: pricingUrl(), target: native ? '_blank' : null, rel: 'noopener' }, label);
+
+function planUsage() {
+  const plan = currentUser()?.plan;
+  if (!plan) return null;
+  const used = app.roster.devices.length;
+  const full = used >= plan.limits.devices;
+  return h(full ? 'p.plan-usage.full' : 'p.plan-usage',
+    `${used} of ${plan.limits.devices} devices on your ${plan.name} plan. `,
+    full ? 'Remove one you no longer use, or ' : null,
+    plan.id === 'pro' ? null : pricingLink(full ? 'see bigger plans' : 'Compare plans'),
+    full && plan.id !== 'pro' ? '.' : null);
+}
+
 function addDeviceSection() {
   const dl = native ? null : h('a', { href: '/download' }, 'Download for Windows');
   return h('section.add-device',
     h('h2', 'Add a device'),
+    planUsage(),
     h('div.way', h('h3', svgIcon('windows'), 'Computers'),
       h('p', 'Install the desktop app and sign in. Your computer can then be opened and fully controlled from your other devices, even with the window closed.'), dl),
     h('div.way', h('h3', svgIcon('android'), 'Phones and tablets'),
@@ -517,6 +542,9 @@ async function renderSettings() {
     catch (err) { toast(err.message, { kind: 'error' }); }
   };
   main.append(h('section', h('div', h('h2', 'Profile'), h('p.desc', user.email)), nameForm));
+
+  // Plan
+  main.append(h('section', { id: 'plan' }, h('div', h('h2', 'Plan'), h('p.desc', 'No ads on any plan.')), planBody()));
 
   // Password
   const pwForm = h('form',
@@ -609,6 +637,70 @@ async function renderSettings() {
   } catch { events.replaceChildren(h('li', h('span', 'Couldn’t load activity.'))); }
 }
 
+const fmtDate = (ms) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+function planBody() {
+  const user = currentUser();
+  const plan = user.plan || { id: 'free', name: 'Free', limits: { devices: 3, sessions: 1, sessionMinutes: 60 } };
+  const l = plan.limits;
+  const facts = [
+    `${l.devices} devices`,
+    l.sessions === 1 ? 'one session at a time' : `${l.sessions} sessions at a time`,
+    l.sessionMinutes ? `sessions up to ${l.sessionMinutes} minutes` : 'no session time limit',
+  ].join(', ');
+  const body = h('div', h('p', h('strong', plan.name), `: ${facts}.`));
+  if (plan.status === 'past_due') body.append(h('p.warn', 'Your last payment didn’t go through. Update your payment details so you keep this plan.'));
+  else if (plan.cancelsAt) body.append(h('p.desc', `Ends on ${fmtDate(plan.cancelsAt)}. After that you move to Free.`));
+  else if (plan.renewsAt) body.append(h('p.desc', `Renews on ${fmtDate(plan.renewsAt)}.`));
+
+  const row = h('div.row', { style: { marginTop: '12px' } });
+  if (plan.id === 'free') row.append(pricingLink('See plans', 'a.button.primary'));
+  else if (user.canManageBilling) {
+    row.append(h('button.primary', { onclick: changePlanFlow }, 'Change plan'), h('button', { onclick: openPortal }, 'Payment and invoices'));
+  } else body.append(h('p.desc', 'Included by this Wheelhouse server.'));
+  body.append(row);
+  return body;
+}
+
+async function changePlanFlow() {
+  const current = currentUser().plan.id;
+  let plans;
+  try { ({ plans } = await api.get('/plans', { as: 'none' })); } catch (e) { return toast(e.message, { kind: 'error' }); }
+  const paid = plans.filter((p) => p.id !== 'free');
+  const money = (n) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+  const choice = (name, value, label, checked) => h('label.choice', h('input', { type: 'radio', name, value, checked }), h('span', label));
+  const planPick = h('fieldset.choices', h('legend', 'Plan'), ...paid.map((p) => choice('plan', p.id,
+    `${p.name}: ${p.limits.devices} devices, ${p.limits.sessions} sessions at a time`, p.id !== current)));
+  const intervalPick = h('fieldset.choices', h('legend', 'Billing'),
+    ...['yearly', 'monthly'].map((i) => choice('interval', i, i === 'yearly' ? 'Yearly' : 'Monthly', i === 'yearly')));
+  const priceLine = h('p.desc');
+  const form = h('form', planPick, intervalPick, priceLine);
+  const update = () => {
+    const p = paid.find((x) => x.id === form.plan.value);
+    const i = form.interval.value;
+    priceLine.textContent = p ? `${money(p.price[i])} ${i === 'yearly' ? 'a year' : 'a month'}. Moving up is charged now for the rest of the period; moving down is credited.` : '';
+  };
+  form.onchange = update;
+  update();
+  const ok = await dialog({ title: 'Change plan', body: form, actions: [{ label: 'Cancel', value: false }, { label: 'Change plan', value: true, primary: true }] });
+  if (!ok) return;
+  try {
+    const r = await api.post('/billing/change', { plan: form.plan.value, interval: form.interval.value });
+    await setUser(r.user);
+    toast(`You’re on the ${r.user.plan.name} plan.`, { kind: 'success' });
+    renderSettings();
+  } catch (e) { toast(e.message, { kind: 'error' }); }
+}
+
+async function openPortal() {
+  // Open the tab first so pop-up blockers allow it, then point it at Paddle.
+  const tab = native ? null : window.open('', '_blank');
+  try {
+    const { url } = await api.post('/billing/portal', {});
+    if (tab) { tab.opener = null; tab.location.href = url; } else window.open(url, '_blank');
+  } catch (e) { tab?.close(); toast(e.message, { kind: 'error' }); }
+}
+
 async function deleteAccountFlow() {
   const user = currentUser();
   const pw = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
@@ -616,6 +708,7 @@ async function deleteAccountFlow() {
   const ok = await dialog({
     title: 'Delete your Wheelhouse account?',
     body: h('div',
+      user.plan?.id !== 'free' && user.canManageBilling ? h('p', 'Your subscription is cancelled at the same time, with no further charges.') : null,
       h('p', `This erases ${user.email}, signs out all ${app.roster.devices.length === 1 ? 'of your devices' : `${app.roster.devices.length} of your devices`} and removes your session history. You can sign up again later with the same email.`),
       h('label.field', 'Password', pw),
       user.twoFactor ? h('label.field', 'Code from your authenticator app', code) : null),
@@ -643,6 +736,8 @@ const eventText = (ev) => ({
   device_approved: `Device approved: ${ev.detail}`,
   device_removed: `Device removed: ${ev.detail}`,
   device_recovered: ev.detail || 'Device approved after the recovery wait',
+  plan_changed: `Plan changed to ${ev.detail}`,
+  plan_change_requested: `Plan change requested (${ev.detail})`,
 }[ev.kind] || ev.kind);
 
 boot().catch((e) => {

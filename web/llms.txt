@@ -5,10 +5,12 @@
 - Platforms: Windows, macOS and Linux desktop app; Android app (can be viewed and controlled); iPhone and iPad app (can control others and share its screen for viewing; Apple doesn't allow remote input); any modern browser (can control others).
 - Accounts: sign up with email and password, optional two-step sign-in with an authenticator app. Each new device must be approved from a device you already trust by comparing an 8-digit code.
 - Security: each device has its own Ed25519 key. Both ends sign their DTLS certificate fingerprints before a session starts, so the server can't impersonate a device.
+- Pricing (USD, no ads on any plan): Free for 3 devices, one session at a time, sessions up to 60 minutes. Plus $2.49 a month or $24 a year for 10 devices and 3 sessions at once. Pro $4.99 a month or $48 a year for 50 devices, 10 sessions at once and business use. Payments through Paddle as merchant of record.
 - Self-hosting: the server is a Node.js app with a TURN relay, deployed with Docker Compose.
 
 ## Pages
 
 - [Sign in or create an account](https://wheelhouse.oldport.ae/)
+- [Pricing](https://wheelhouse.oldport.ae/pricing)
 - [Privacy policy](https://wheelhouse.oldport.ae/privacy)
 - [Terms of use](https://wheelhouse.oldport.ae/terms)

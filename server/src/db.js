@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { planInfo } from './plans.js';
 
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
@@ -16,7 +17,20 @@ CREATE TABLE IF NOT EXISTS users (
   totp_enabled    INTEGER NOT NULL DEFAULT 0,
   totp_last_step  INTEGER,           -- last accepted TOTP time step (blocks replay)
   recovery_codes  TEXT,              -- JSON array of sha256 hashes
-  created_at      INTEGER NOT NULL
+  created_at      INTEGER NOT NULL,
+  plan            TEXT NOT NULL DEFAULT 'free',   -- free | plus | pro (see plans.js)
+  plan_status     TEXT,              -- billing status of a paid plan (active, past_due, ...)
+  plan_renews_at  INTEGER,
+  plan_cancels_at INTEGER,
+  billing_customer     TEXT,         -- Paddle customer id
+  billing_subscription TEXT,         -- Paddle subscription id
+  billing_updated_at   INTEGER       -- time of the newest billing event applied
+);
+
+-- Billing webhook events already applied, so a replayed event does nothing.
+CREATE TABLE IF NOT EXISTS billing_events (
+  id           TEXT PRIMARY KEY,
+  received_at  INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS refresh_tokens (
@@ -85,6 +99,13 @@ export function openDb(file) {
   const migrations = [
     ['users', 'totp_last_step', 'ALTER TABLE users ADD COLUMN totp_last_step INTEGER'],
     ['devices', 'recovery_until', 'ALTER TABLE devices ADD COLUMN recovery_until INTEGER'],
+    ['users', 'plan', "ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'"],
+    ['users', 'plan_status', 'ALTER TABLE users ADD COLUMN plan_status TEXT'],
+    ['users', 'plan_renews_at', 'ALTER TABLE users ADD COLUMN plan_renews_at INTEGER'],
+    ['users', 'plan_cancels_at', 'ALTER TABLE users ADD COLUMN plan_cancels_at INTEGER'],
+    ['users', 'billing_customer', 'ALTER TABLE users ADD COLUMN billing_customer TEXT'],
+    ['users', 'billing_subscription', 'ALTER TABLE users ADD COLUMN billing_subscription TEXT'],
+    ['users', 'billing_updated_at', 'ALTER TABLE users ADD COLUMN billing_updated_at INTEGER'],
   ];
   for (const [table, column, sql] of migrations) {
     if (!hasColumn.get(table, column)) db.exec(sql);
@@ -93,6 +114,12 @@ export function openDb(file) {
   const q = {
     userByEmail: db.prepare('SELECT * FROM users WHERE email = ?'),
     userById: db.prepare('SELECT * FROM users WHERE id = ?'),
+    setBilling: db.prepare(`UPDATE users SET plan = ?, plan_status = ?, plan_renews_at = ?, plan_cancels_at = ?,
+                            billing_customer = ?, billing_subscription = ?, billing_updated_at = ? WHERE id = ?`),
+    userBySubscription: db.prepare('SELECT * FROM users WHERE billing_subscription = ?'),
+    userByCustomer: db.prepare('SELECT * FROM users WHERE billing_customer = ?'),
+    insertBillingEvent: db.prepare('INSERT OR IGNORE INTO billing_events (id, received_at) VALUES (?, ?)'),
+    purgeBillingEvents: db.prepare('DELETE FROM billing_events WHERE received_at < ?'),
     insertUser: db.prepare('INSERT INTO users (id, email, name, pass_hash, created_at) VALUES (?, ?, ?, ?, ?)'),
     updateUserName: db.prepare('UPDATE users SET name = ? WHERE id = ?'),
     updateUserPass: db.prepare('UPDATE users SET pass_hash = ? WHERE id = ?'),
@@ -151,11 +178,17 @@ export function openDb(file) {
 
     findUserByEmail: (email) => q.userByEmail.get(email) ?? null,
     findUser: (id) => q.userById.get(id) ?? null,
+    findUserBySubscription: (id) => q.userBySubscription.get(id) ?? null,
+    findUserByCustomer: (id) => q.userByCustomer.get(id) ?? null,
     createUser({ email, name, passHash }) {
       const id = crypto.randomUUID();
       q.insertUser.run(id, email, name, passHash, now());
       return q.userById.get(id);
     },
+    setBilling: (id, b) => q.setBilling.run(b.plan, b.status ?? null, b.renewsAt ?? null, b.cancelsAt ?? null,
+      b.customer ?? null, b.subscription ?? null, b.updatedAt ?? now(), id),
+    // True the first time an event id is seen.
+    claimBillingEvent: (eventId) => q.insertBillingEvent.run(eventId, now()).changes === 1,
     setUserName: (id, name) => q.updateUserName.run(name, id),
     setUserPassword: (id, hash) => q.updateUserPass.run(hash, id),
     setTotpSecret: (id, enc) => q.setTotpSecret.run(enc, id),
@@ -179,6 +212,7 @@ export function openDb(file) {
       const cutoff = now() - maxAgeMs;
       q.purgeEvents.run(cutoff);
       q.purgeSessions.run(cutoff);
+      q.purgeBillingEvents.run(cutoff);
     },
     // Removes the account and, through ON DELETE CASCADE, its devices,
     // tokens, session log and security events.
@@ -242,4 +276,5 @@ export function publicDevice(row, online = false) {
 
 export const publicUser = (u) => ({
   id: u.id, email: u.email, name: u.name, createdAt: u.created_at, twoFactor: !!u.totp_enabled,
+  plan: planInfo(u), canManageBilling: !!u.billing_customer,
 });

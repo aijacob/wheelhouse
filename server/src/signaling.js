@@ -4,6 +4,7 @@ import { sha256 } from './crypto.js';
 import { publicDevice, revokedKey } from './db.js';
 import { iceServersFor } from './turn.js';
 import { securityLog } from './log.js';
+import { planFor } from './plans.js';
 
 const PENDING_TIMEOUT_MS = 45_000;
 const AUTH_TIMEOUT_MS = 10_000;
@@ -18,6 +19,7 @@ export class Hub {
     this.sockets = new Map();   // deviceId -> ws
     this.byUser = new Map();    // userId -> Set<deviceId>
     this.sessions = new Map();  // sessionId -> session
+    this.timeScale = cfg.sessionTimeScale || 1; // tests shrink plan time limits
   }
 
   attach(server) {
@@ -168,6 +170,13 @@ export class Hub {
         if (!this.isOnline(target.id)) return reject('offline', 'That device is offline');
         const pending = [...this.sessions.values()].filter((x) => x.from === me.id && x.state === 'pending').length;
         if (pending >= MAX_PENDING_PER_DEVICE) return reject('busy', 'Wait for your other connection requests to finish');
+        const plan = planFor(this.db.findUser(me.user_id)?.plan);
+        const open = [...this.sessions.values()].filter((x) => x.userId === me.user_id).length;
+        if (open >= plan.limits.sessions) {
+          return reject('plan_sessions', plan.limits.sessions === 1
+            ? `Your ${plan.name} plan allows one session at a time. End the current session first, or change your plan.`
+            : `Your ${plan.name} plan allows ${plan.limits.sessions} sessions at a time. End one first, or change your plan.`);
+        }
 
         const s = {
           id: crypto.randomUUID(), userId: me.user_id, from: me.id, to: target.id, mode, state: 'pending',
@@ -188,6 +197,7 @@ export class Hub {
         clearTimeout(s.timer);
         s.state = 'active';
         this.db.logSessionActive(s.id);
+        this.#applyTimeLimit(s);
         return this.sendTo(s.from, { type: 'session.accepted', sessionId: s.id });
       }
 
@@ -221,9 +231,23 @@ export class Hub {
     }
   }
 
+  // Plans with a session length limit: warn both devices five minutes
+  // before the end, then close the session. Reconnecting starts a new one.
+  #applyTimeLimit(s) {
+    const minutes = planFor(this.db.findUser(s.userId)?.plan).limits.sessionMinutes;
+    if (!minutes) return;
+    const total = minutes * 60_000 * this.timeScale;
+    const warnAt = Math.max(0, total - 5 * 60_000 * this.timeScale);
+    s.warnTimer = setTimeout(() => {
+      for (const id of [s.from, s.to]) this.sendTo(id, { type: 'session.notice', sessionId: s.id, code: 'ending_soon', minutesLeft: Math.min(5, minutes) });
+    }, warnAt);
+    s.timer = setTimeout(() => this.#endSession(s, 'plan-time-limit'), total);
+  }
+
   #endSession(s, reason, byDeviceId) {
     if (!this.sessions.has(s.id)) return;
     clearTimeout(s.timer);
+    clearTimeout(s.warnTimer);
     this.sessions.delete(s.id);
     const wasPending = s.state === 'pending';
     this.db.logSessionEnd(s.id, wasPending ? 'missed' : 'ended', reason);
