@@ -66,6 +66,11 @@
             android:value="2" />
     </application>
     <queries>
+        <!-- Opens the privacy policy and terms in the browser. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

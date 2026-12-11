@@ -14,7 +14,7 @@ function setMode(next) {
   mode = next;
   const up = mode === 'signup';
   $('#form-title').textContent = up ? 'Create your account' : 'Sign in';
-  $('#form-sub').textContent = up ? 'One account for all your devices. Free to start.' : 'Welcome back. Your devices are waiting.';
+  $('#form-sub').textContent = up ? 'One account for all your computers and phones.' : 'Sign in to reach your computers and phones.';
   $('#name-field').hidden = !up;
   $('#pw-hint').hidden = !up;
   form.password.autocomplete = up ? 'new-password' : 'current-password';
@@ -30,6 +30,10 @@ function setMode(next) {
 }
 $('#to-signup').onclick = () => setMode('signup');
 if (location.hash === '#signup') setMode('signup');
+if (new URLSearchParams(location.search).has('deleted')) {
+  $('#form-sub').textContent = 'Your account and its devices were deleted.';
+  history.replaceState(null, '', location.pathname);
+}
 
 function showError(el, message) { el.textContent = message; el.hidden = false; }
 

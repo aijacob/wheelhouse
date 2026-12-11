@@ -74,17 +74,19 @@ export function totpAt(secretB32, counter) {
   const n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
   return String(n % 1e6).padStart(6, '0');
 }
-// Accepts the code for the current step and one step either side (clock drift).
-export function verifyTotp(secretB32, code, at = Date.now()) {
+// Accepts the code for the current step and one step either side (clock
+// drift). Returns the matched time step, or null.
+export function matchTotp(secretB32, code, at = Date.now()) {
   const c = String(code || '').replace(/\s/g, '');
-  if (!/^\d{6}$/.test(c)) return false;
+  if (!/^\d{6}$/.test(c)) return null;
   const step = Math.floor(at / 30000);
   for (const d of [0, -1, 1]) {
     const expected = totpAt(secretB32, step + d);
-    if (crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(c))) return true;
+    if (crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(c))) return step + d;
   }
-  return false;
+  return null;
 }
+export const verifyTotp = (secretB32, code, at) => matchTotp(secretB32, code, at) !== null;
 export const newTotpSecret = () => base32Encode(crypto.randomBytes(20));
 
 // ---------- Device identity keys (Ed25519) ----------

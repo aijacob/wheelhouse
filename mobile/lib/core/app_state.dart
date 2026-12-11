@@ -72,6 +72,7 @@ class AppState extends ChangeNotifier {
       } else if (st == 'unauthorized' && api.signedIn) {
         // Device token no longer valid: register again (needs approval).
         await api.saveDevice(null);
+        await Trust.instance.clear();
         for (final x in _subs) {
           await x.cancel();
         }
@@ -145,7 +146,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> remove(Device d) async {
-    await api.delete('/devices/${d.id}');
+    // An approved phone removes devices with its own device key; this works
+    // without re-entering the password.
+    await api.delete('/devices/${d.id}', as: me?.trusted == true ? As.device : As.user);
     await refresh();
   }
 
@@ -260,6 +263,12 @@ class AppState extends ChangeNotifier {
     await ensureDevice();
     _connect();
     notifyListeners();
+  }
+
+  /// Erases the account on the server, then clears everything on this phone.
+  Future<void> deleteAccount({required String password, String? code}) async {
+    await api.delete('/me', body: {'password': password, if (code != null && code.isNotEmpty) 'totp': code});
+    await signOut();
   }
 
   Future<void> signOut({bool local = false}) async {

@@ -91,8 +91,11 @@ test('two-step sign-in with TOTP and recovery codes', async () => {
 
   assert.equal((await api.post('/auth/login', { email: 'totp@example.com', password: 'longenoughpw' })).error, 'totp_required');
   assert.equal((await api.post('/auth/login', { email: 'totp@example.com', password: 'longenoughpw', totp: '000000' })).error, 'bad_totp');
-  const ok = await api.post('/auth/login', { email: 'totp@example.com', password: 'longenoughpw', totp: totpAt(setup.secret, step) });
+  // The code used to turn it on can't be replayed to sign in.
+  assert.equal((await api.post('/auth/login', { email: 'totp@example.com', password: 'longenoughpw', totp: totpAt(setup.secret, step) })).error, 'bad_totp');
+  const ok = await api.post('/auth/login', { email: 'totp@example.com', password: 'longenoughpw', totp: totpAt(setup.secret, step + 1) });
   assert.equal(ok.status, 200);
+  assert.equal((await api.post('/auth/login', { email: 'totp@example.com', password: 'longenoughpw', totp: totpAt(setup.secret, step + 1) })).error, 'bad_totp');
 
   const rc = en.recoveryCodes[0];
   assert.equal((await api.post('/auth/login', { email: 'totp@example.com', password: 'longenoughpw', totp: rc })).status, 200);
@@ -127,4 +130,44 @@ test('login is rate limited', async () => {
   let last;
   for (let i = 0; i < 12; i++) last = await api.post('/auth/login', { email: 'rl@example.com', password: 'wrong-password-x' });
   assert.equal(last.status, 429);
+});
+
+test('password policy rejects common and personal passwords', async () => {
+  assert.match((await api.post('/auth/signup', { email: 'pp@example.com', password: 'password123' })).message, /too common/);
+  assert.match((await api.post('/auth/signup', { email: 'johnsmith@example.com', password: 'johnsmith2026' })).message, /email address/);
+  assert.match((await api.post('/auth/signup', { email: 'pp2@example.com', password: 'aaaaaaaaaaaa' })).message, /repeating/);
+  assert.equal((await api.post('/auth/signup', { email: 'pp3@example.com', password: 'brass lanterns at dawn' })).status, 201);
+});
+
+test('removing an approved device needs a trusted device or the password', async () => {
+  const a = await signupAndDevice(api, 'rm@example.com');
+  const k = newKeys();
+  const p = await api.post('/devices', { name: 'Phone', platform: 'android', publicKey: k.pub, caps: { host: true, input: 'touch' } }, { token: a.accessToken });
+  // An unapproved device can't remove the approved laptop.
+  assert.equal((await api.del(`/devices/${a.device.id}`, { device: p.deviceToken })).status, 403);
+  // A session token alone isn't enough either.
+  assert.equal((await api.del(`/devices/${a.device.id}`, { token: a.accessToken })).error, 'bad_credentials');
+  // The approved laptop can remove the phone without a password.
+  assert.equal((await api.del(`/devices/${p.device.id}`, { device: a.deviceToken })).status, 200);
+  assert.equal((await api.del(`/devices/${a.device.id}`, { token: a.accessToken, body: { password: 'correct horse battery' } })).status, 200);
+});
+
+test('relay credentials go to approved devices only', async () => {
+  const a = await signupAndDevice(api, 'turn2@example.com');
+  const k = newKeys();
+  const p = await api.post('/devices', { name: 'New', platform: 'android', publicKey: k.pub }, { token: a.accessToken });
+  assert.ok((await api.get('/ice', { device: a.deviceToken })).iceServers.some((x) => x.username));
+  assert.ok(!(await api.get('/ice', { device: p.deviceToken })).iceServers.some((x) => x.username));
+});
+
+test('deleting the account needs the password and erases everything', async () => {
+  const a = await signupAndDevice(api, 'gone@example.com');
+  assert.equal((await api.del('/me', { token: a.accessToken, body: { password: 'wrong password here' } })).error, 'bad_credentials');
+  assert.equal((await api.del('/me', { token: a.accessToken, body: { password: 'correct horse battery' } })).status, 200);
+  assert.equal((await api.get('/me', { token: a.accessToken })).status, 401);
+  assert.equal((await api.get('/devices', { device: a.deviceToken })).status, 401);
+  assert.equal((await api.post('/auth/refresh', { refreshToken: a.refreshToken })).status, 401);
+  assert.equal((await api.post('/auth/login', { email: 'gone@example.com', password: 'correct horse battery' })).status, 401);
+  // The address can be used again.
+  assert.equal((await api.post('/auth/signup', { email: 'gone@example.com', password: 'correct horse battery', name: 'Again' })).status, 201);
 });

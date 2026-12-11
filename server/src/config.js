@@ -18,6 +18,11 @@ export function loadConfig(env = process.env) {
     trustProxy: env.TRUST_PROXY === 'true',
     maxDevicesPerUser: Number(env.MAX_DEVICES || 25),
     signupsPerHourPerIp: Number(env.SIGNUP_LIMIT || 10),
+    apiRequestsPerMinute: Number(env.API_RATE_LIMIT || 300),
+    // Wait before a device becomes trusted when an account lost all its
+    // approved devices (see promoteRecoveries in api.js).
+    recoveryDelayMs: Number(env.RECOVERY_DELAY_HOURS ?? 24) * 3600_000,
+    historyMaxAgeMs: Number(env.HISTORY_DAYS || 90) * 86400_000,
     // Origins allowed to call the API from a browser context. The desktop app
     // serves its bundled UI from wheelhouse://app.
     corsOrigins: list(env.CORS_ORIGINS, 'wheelhouse://app'),
@@ -31,7 +36,7 @@ export function loadConfig(env = process.env) {
     turn: {
       urls: list(env.TURN_URLS),
       secret: env.TURN_SECRET || '',
-      ttl: Number(env.TURN_TTL || 12 * 3600),
+      ttl: Number(env.TURN_TTL || 4 * 3600),
     },
   };
 

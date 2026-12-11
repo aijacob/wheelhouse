@@ -233,7 +233,7 @@ class _DevicesScreenState extends State<DevicesScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
                     decoration: BoxDecoration(color: t == 'This phone' ? WH.brassSoft : WH.deck2, borderRadius: BorderRadius.circular(99)),
-                    child: Text(t, style: WH.body(12, color: t == 'This phone' ? WH.brass : WH.ink2, weight: 600)),
+                    child: Text(t, style: WH.body(13, color: t == 'This phone' ? WH.brass : WH.ink2, weight: 600)),
                   ),
               ]),
             ]),
@@ -304,6 +304,16 @@ class _AwaitApproval extends StatelessWidget {
     return FutureBuilder<String>(
       future: pairCode(app.identity.publicKey),
       builder: (context, snap) => ListView(padding: const EdgeInsets.all(24), children: [
+        if ((app.me?.recoveryUntil ?? 0) > DateTime.now().millisecondsSinceEpoch) ...[
+          Text('Account recovery in progress', style: WH.stern(28, weight: 780)),
+          const SizedBox(height: 10),
+          Text('Your account has no approved devices, so this phone becomes your approved device on '
+              '${DateTime.fromMillisecondsSinceEpoch(app.me!.recoveryUntil!).toLocal().toString().substring(0, 16)}. '
+              'The wait stops someone with a stolen password from taking over straight away.', style: WH.body(16)),
+          const SizedBox(height: 12),
+          Text('Didn’t start this? Change your password now from a browser and remove this phone.', style: WH.body(15, color: WH.ink2)),
+          const SizedBox(height: 28),
+        ],
         Text('Approve this phone', style: WH.stern(28, weight: 780)),
         const SizedBox(height: 10),
         Text('To keep your account safe, a new device has to be approved from one you’ve already set up. This one is called “${app.me?.name}”.', style: WH.body(16)),

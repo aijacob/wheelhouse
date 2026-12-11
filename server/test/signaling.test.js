@@ -110,7 +110,7 @@ test('host reject, remote access off, and disconnect ends sessions', async () =>
 test('removing a device revokes its live connection', async () => {
   const a = await signupAndDevice(api, 'revoke@example.com');
   const ws = await connectWs(srv.wsBase, a.deviceToken); await ws.next('hello');
-  await api.del(`/devices/${a.device.id}`, { token: a.accessToken });
+  await api.del(`/devices/${a.device.id}`, { token: a.accessToken, body: { password: 'correct horse battery' } });
   await ws.next('revoked');
   assert.equal((await ws.closed).code, 4003);
   // The token no longer works.
@@ -136,5 +136,25 @@ test('pending approvals are announced to trusted devices', async () => {
   const ev = await ws.next('device.pending');
   assert.equal(ev.device.name, 'Tablet');
   assert.equal(ev.device.publicKey, keys.pub);
+  ws.close();
+});
+
+test('too many pending requests from one device are refused', async () => {
+  const { laptop, laptopToken, phoneToken } = await accountWithTwoDevices('pend@example.com');
+  const host = await connectWs(srv.wsBase, laptopToken); await host.next('hello');
+  const ctrl = await connectWs(srv.wsBase, phoneToken); await ctrl.next('hello');
+  for (let i = 0; i < 3; i++) { ctrl.sendJson({ type: 'session.request', to: laptop.id, ref: `r${i}` }); await ctrl.next('session.pending'); }
+  ctrl.sendJson({ type: 'session.request', to: laptop.id, ref: 'r4' });
+  assert.equal((await ctrl.next('session.rejected')).reason, 'busy');
+  host.close(); ctrl.close();
+});
+
+test('unapproved devices get no relay credentials in hello', async () => {
+  const a = await signupAndDevice(api, 'hello-turn@example.com');
+  const k = newKeys();
+  const p = await api.post('/devices', { name: 'New', platform: 'android', publicKey: k.pub }, { token: a.accessToken });
+  const ws = await connectWs(srv.wsBase, p.deviceToken);
+  const hello = await ws.next('hello');
+  assert.ok(!hello.iceServers.some((x) => x.username));
   ws.close();
 });

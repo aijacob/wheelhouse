@@ -3,11 +3,13 @@ import { WebSocketServer } from 'ws';
 import { sha256 } from './crypto.js';
 import { publicDevice, revokedKey } from './db.js';
 import { iceServersFor } from './turn.js';
+import { securityLog } from './log.js';
 
 const PENDING_TIMEOUT_MS = 45_000;
 const AUTH_TIMEOUT_MS = 10_000;
 const HEARTBEAT_MS = 25_000;
 const MAX_MSG_PER_10S = 600;
+const MAX_PENDING_PER_DEVICE = 3;
 
 export class Hub {
   constructor({ cfg, db }) {
@@ -68,6 +70,7 @@ export class Hub {
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
     ws.msgWindow = { start: Date.now(), n: 0 };
+    ws.ip = this.cfg.trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress : req.socket.remoteAddress;
 
     const url = new URL(req.url, 'http://x');
     const qsToken = url.searchParams.get('token');
@@ -79,7 +82,7 @@ export class Hub {
 
     ws.on('message', (data, isBinary) => {
       if (isBinary) return ws.close(4000, 'binary not supported');
-      if (!this.#withinRate(ws)) return ws.close(4008, 'rate limit');
+      if (!this.#withinRate(ws)) { securityLog('ws_rate_limited', { device: ws.device?.id ?? null }); return ws.close(4008, 'rate limit'); }
       let msg;
       try { msg = JSON.parse(data.toString()); } catch { return this.#err(ws, 'bad_json', 'Malformed message'); }
       if (!msg || typeof msg.type !== 'string') return this.#err(ws, 'bad_message', 'Missing type');
@@ -103,7 +106,7 @@ export class Hub {
   #authenticate(ws, token) {
     clearTimeout(ws.authTimer);
     const device = this.db.findDeviceByTokenHash(sha256(String(token || '')));
-    if (!device) return ws.close(4001, 'invalid token');
+    if (!device) { securityLog('ws_bad_token', { ip: ws.ip }); return ws.close(4001, 'invalid token'); }
 
     // One live socket per device: a reconnect replaces the old one.
     const old = this.sockets.get(device.id);
@@ -120,7 +123,7 @@ export class Hub {
       device: publicDevice(device, true),
       devices: this.db.listDevices(device.user_id).map((d) => publicDevice(d, this.isOnline(d.id))),
       revokedKeys: this.db.listRevokedDevices(device.user_id).map(revokedKey),
-      iceServers: iceServersFor(this.cfg, device.id),
+      iceServers: iceServersFor(this.cfg, device.id, { turn: !!device.trusted }),
     }));
     this.notifyUser(device.user_id, { type: 'presence', deviceId: device.id, online: true }, device.id);
   }
@@ -163,6 +166,8 @@ export class Hub {
         if (!caps.host) return reject('not_host', 'That device cannot be controlled');
         if (!target.allow_control) return reject('disabled', 'Remote access is turned off on that device');
         if (!this.isOnline(target.id)) return reject('offline', 'That device is offline');
+        const pending = [...this.sessions.values()].filter((x) => x.from === me.id && x.state === 'pending').length;
+        if (pending >= MAX_PENDING_PER_DEVICE) return reject('busy', 'Wait for your other connection requests to finish');
 
         const s = {
           id: crypto.randomUUID(), userId: me.user_id, from: me.id, to: target.id, mode, state: 'pending',

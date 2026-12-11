@@ -120,7 +120,7 @@ Controller               Server                 Host
 
 ## 3. Session data channels
 
-Created by the host.
+The host opens all three when it creates the offer.
 
 | label | options | content |
 |---|---|---|

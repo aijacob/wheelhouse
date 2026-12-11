@@ -86,7 +86,9 @@ function connectSignal() {
     }
   });
   sig.on('revoked', async () => {
+    // Removed from the account: start over, including pinned keys.
     await saveDevice(null);
+    app.trust.clear();
     toast('This device was removed from your account.', { kind: 'error' });
     setTimeout(() => location.reload(), 1200);
   });
@@ -95,6 +97,7 @@ function connectSignal() {
     if (s === 'unauthorized') {
       // Device token no longer valid (removed elsewhere): register again.
       await saveDevice(null);
+      app.trust.clear();
       await ensureDevice();
       location.reload();
     }
@@ -211,7 +214,7 @@ function renderDevices() {
   if (waiting.length) {
     main.append(h('section.waiting', { 'aria-label': 'Waiting for approval' },
       h('h2', waiting.length === 1 ? 'A device is waiting for approval' : `${waiting.length} devices are waiting for approval`),
-      h('p', { style: { margin: 0, color: 'var(--ink-2)', fontSize: '0.92rem' } }, 'Only approve devices you set up yourself.'),
+      h('p', { style: { margin: 0, color: 'var(--ink-2)', fontSize: 'var(--fs-sm)' } }, 'Only approve devices you set up yourself.'),
       waiting.map((d) => h('div.item',
         h('span', h('strong', d.name), ' ', h('span', { style: { color: 'var(--ink-2)' } }, `${platformName(d.platform)}, added ${timeAgo(d.createdAt)}`)),
         h('div', { style: { display: 'flex', gap: '6px' } },
@@ -329,7 +332,7 @@ async function removeFlow(d) {
     actions: [{ label: 'Cancel', value: false }, { label: 'Remove device', value: true, danger: true }],
   });
   if (!ok) return;
-  try { await api.del(`/devices/${d.id}`); toast(`${d.name} removed.`); }
+  try { await api.del(`/devices/${d.id}`, { as: 'device' }); toast(`${d.name} removed.`); }
   catch (e) { toast(e.message, { kind: 'error' }); }
 }
 
@@ -342,7 +345,7 @@ async function approveFlow(dev) {
     body: h('div',
       h('p', `${d.name} is showing a code on its screen. Approve only if it matches this one exactly.`),
       h('div.pair-code', { 'aria-label': `Code ${code}` }, code),
-      h('p', { style: { fontSize: '0.88rem' } }, 'Once approved, this device can open and control your other devices, and they can open it.')),
+      h('p', { style: { fontSize: 'var(--fs-sm)' } }, 'Once approved, this device can open and control your other devices, and they can open it.')),
     actions: [{ label: 'Codes don’t match', value: 'nomatch' }, { label: 'Codes match, approve', value: true, primary: true }],
   });
   if (ok === 'nomatch') {
@@ -351,7 +354,7 @@ async function approveFlow(dev) {
       body: 'A mismatched code can mean someone else is trying to add a device to your account. Remove it and change your password.',
       actions: [{ label: 'Keep for now', value: false }, { label: 'Remove device', value: true, danger: true }],
     });
-    if (rm) { try { await api.del(`/devices/${d.id}`); location.hash = '#/settings'; } catch (e) { toast(e.message, { kind: 'error' }); } }
+    if (rm) { try { await api.del(`/devices/${d.id}`, { as: 'device' }); location.hash = '#/settings'; } catch (e) { toast(e.message, { kind: 'error' }); } }
     return;
   }
   if (!ok) return;
@@ -367,41 +370,78 @@ async function approveFlow(dev) {
 
 async function renderAwaitingApproval() {
   const code = await pairCode(app.identity.publicKey);
-  const main = h('main.page', h('div.await',
-    h('h1', 'Approve this device'),
-    h('p', `To keep your account safe, a new device has to be approved from one you’ve already set up. This one is called “${app.me.name}”.`),
-    h('div.pair-code', { 'aria-label': `Code ${code}` }, code),
-    h('ol.steps',
-      h('li', 'Open Wheelhouse on your computer or phone that’s already signed in.'),
-      h('li', `Choose “Review and approve” next to ${app.me.name}.`),
-      h('li', 'Check the code there matches the one above, then approve.')),
-    h('p', { style: { color: 'var(--ink-2)', fontSize: '0.9rem', marginTop: '18px' } }, 'This page updates by itself once you approve.'),
-    h('button.link', { onclick: lostDevicesFlow }, 'Lost access to all your other devices?')));
-  root.replaceChildren(topbar(), main);
+  const approvers = app.roster.devices.filter((d) => d.trusted && d.id !== app.me.id);
+  const recovering = app.me.recoveryUntil && app.me.recoveryUntil > Date.now();
+  const inner = recovering
+    ? [
+      h('h1', 'Account recovery in progress'),
+      h('p', `Your account has no approved devices, so “${app.me.name}” becomes your approved device on ${new Date(app.me.recoveryUntil).toLocaleString()}. The wait stops someone with a stolen password from taking over straight away.`),
+      h('p', 'Didn’t start this? Change your password now and remove this device from Account and security.'),
+      h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '16px' } },
+        h('a.button', { href: '#/settings' }, 'Change password')),
+    ]
+    : [
+      h('h1', 'Approve this device'),
+      h('p', `To keep your account safe, a new device has to be approved from one you’ve already set up. This one is called “${app.me.name}”.`),
+      h('div.pair-code', { 'aria-label': `Code ${code}` }, code),
+      h('ol.steps',
+        h('li', approvers.length
+          ? `Open Wheelhouse on ${approvers.map((d) => d.name).join(' or ')}.`
+          : 'Open Wheelhouse on a computer or phone that’s already signed in.'),
+        h('li', `Choose “Review and approve” next to ${app.me.name}.`),
+        h('li', 'Check the code there matches the one above, then approve.')),
+      approvers.length
+        ? h('p.hint-line', `Don’t recognise ${approvers.length === 1 ? 'that device' : 'one of those devices'}? Someone else may have your password. Change it from Account and security.`)
+        : null,
+      h('p.hint-line', 'This page updates by itself once you approve.'),
+      h('button.link', { onclick: lostDevicesFlow }, 'Lost access to all your other devices?'),
+    ];
+  root.replaceChildren(topbar(), h('main.page', h('div.await', inner)));
   renderConnState();
 }
 
-// Recovery: with no approved device left, the next one is approved
-// automatically. Removing a computer also means it can no longer be opened,
-// so a stolen password gains nothing from this.
+// Recovery when every approved device is lost. The server makes the next
+// device wait (24 hours by default) before it is trusted, and removing an
+// approved device needs the password and two-step code, so a stolen session
+// alone can't do this.
 async function lostDevicesFlow() {
   const others = app.roster.devices.filter((d) => d.trusted && d.id !== app.me.id);
+  const pw = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
+  const code = h('input', { name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code' });
   const ok = await dialog({
     title: 'Start over with this device?',
     body: h('div',
-      h('p', `This removes your ${others.length === 1 ? 'other approved device' : `${others.length} other approved devices`} from your account and approves this one in their place. You’ll need to sign in again on each of them.`),
-      h('ul', others.map((d) => h('li', `${d.name} (${platformName(d.platform)})`)))),
-    actions: [{ label: 'Cancel', value: false }, { label: 'Remove them and continue', value: true, danger: true }],
+      h('p', `This removes your ${others.length === 1 ? 'other approved device' : `${others.length} other approved devices`} and signs them out. This device then becomes your approved device after a 24-hour wait.`),
+      h('ul', others.map((d) => h('li', `${d.name} (${platformName(d.platform)})`))),
+      h('label.field', 'Password', pw),
+      currentUser()?.twoFactor ? h('label.field', 'Code from your authenticator app', code) : null),
+    actions: [{ label: 'Cancel', value: false }, { label: 'Remove them and start the wait', value: true, danger: true }],
   });
   if (!ok) return;
   try {
-    for (const d of others) await api.del(`/devices/${d.id}`);
-    // Re-register so this device becomes the new first device.
+    for (const d of others) {
+      // A two-step code works once, so ask again for each extra device.
+      const totp = d === others[0] ? code.value : await askCode();
+      await api.del(`/devices/${d.id}`, { body: { password: pw.value, totp } });
+    }
+    // Re-register so the server starts the recovery wait for this device.
     await api.del(`/devices/${app.me.id}`, { as: 'device' }).catch(() => {});
     await saveDevice(null);
     app.trust.clear();
     location.reload();
   } catch (e) { toast(e.message, { kind: 'error' }); }
+}
+
+async function askCode() {
+  if (!currentUser()?.twoFactor) return undefined;
+  const code = h('input', { name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code' });
+  const ok = await dialog({
+    title: 'Next code, please',
+    body: h('div', h('p', 'Wait for your authenticator app to show a new code, then enter it.'), h('label.field', 'Code', code)),
+    actions: [{ label: 'Cancel', value: false }, { label: 'Continue', value: true, primary: true }],
+  });
+  if (!ok) throw new Error('Stopped before every device was removed.');
+  return code.value;
 }
 
 function addDeviceSection() {
@@ -516,7 +556,7 @@ async function renderSettings() {
       body: h('div',
         h('p', 'Use Google Authenticator, 1Password, Authy or any app that supports TOTP codes.'),
         h('div.qr', h('img', { src: qr.createDataURL(5, 0), alt: 'QR code for your authenticator app' })),
-        h('p', { style: { fontSize: '0.85rem' } }, 'Can’t scan? Enter this key instead:'),
+        h('p', { style: { fontSize: 'var(--fs-sm)' } }, 'Can’t scan? Enter this key instead:'),
         h('p.secret', setup.secret.match(/.{1,4}/g).join(' ')),
         h('label.field', 'Code from the app', code)),
       actions: [{ label: 'Cancel', value: false }, { label: 'Turn on', value: true, primary: true }],
@@ -556,12 +596,40 @@ async function renderSettings() {
   // Activity
   const events = h('ul.events', h('li', h('span', 'Loading…')));
   main.append(h('section', h('div', h('h2', 'Security activity'), h('p.desc', 'Sign-ins and device changes on your account.')), events));
+  // Delete account
+  main.append(h('section', h('div', h('h2', 'Delete account'),
+    h('p.desc', 'Erases your account, every device on it and your session history. This can’t be undone.')),
+  h('div', h('button.danger', { onclick: deleteAccountFlow }, 'Delete account'))));
+
   root.replaceChildren(topbar(), main);
   renderConnState();
   try {
     const r = await api.get('/me/events');
     events.replaceChildren(...r.events.slice(0, 30).map((ev) => h('li', h('span', eventText(ev)), h('span', timeAgo(ev.created_at)))));
   } catch { events.replaceChildren(h('li', h('span', 'Couldn’t load activity.'))); }
+}
+
+async function deleteAccountFlow() {
+  const user = currentUser();
+  const pw = h('input', { type: 'password', name: 'password', autocomplete: 'current-password' });
+  const code = h('input', { name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code' });
+  const ok = await dialog({
+    title: 'Delete your Wheelhouse account?',
+    body: h('div',
+      h('p', `This erases ${user.email}, signs out all ${app.roster.devices.length === 1 ? 'of your devices' : `${app.roster.devices.length} of your devices`} and removes your session history. You can sign up again later with the same email.`),
+      h('label.field', 'Password', pw),
+      user.twoFactor ? h('label.field', 'Code from your authenticator app', code) : null),
+    actions: [{ label: 'Keep my account', value: false }, { label: 'Delete account', value: true, danger: true }],
+  });
+  if (!ok) return;
+  try {
+    await api.del('/me', { body: { password: pw.value, totp: code.value || undefined } });
+  } catch (e) { return toast(e.message, { kind: 'error' }); }
+  app.signal?.close?.();
+  await logout({ removeDevice: true });
+  app.trust.clear();
+  await resetIdentity();
+  location.replace('index.html?deleted=1');
 }
 
 const eventText = (ev) => ({
@@ -574,6 +642,7 @@ const eventText = (ev) => ({
   device_added: `Device added: ${ev.detail}`,
   device_approved: `Device approved: ${ev.detail}`,
   device_removed: `Device removed: ${ev.detail}`,
+  device_recovered: ev.detail || 'Device approved after the recovery wait',
 }[ev.kind] || ev.kind);
 
 boot().catch((e) => {

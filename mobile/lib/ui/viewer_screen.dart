@@ -627,7 +627,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   ]),
                 ]),
               ),
-              if (stats.isNotEmpty) Padding(padding: const EdgeInsets.only(right: 8), child: Text(stats, style: WH.body(11, color: WH.hullInk2))),
+              if (stats.isNotEmpty) Padding(padding: const EdgeInsets.only(right: 8), child: Text(stats, style: WH.body(12, color: WH.hullInk2))),
               FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: WH.port, foregroundColor: Colors.white, minimumSize: const Size(44, 38)),
                 onPressed: () => Navigator.pop(context),

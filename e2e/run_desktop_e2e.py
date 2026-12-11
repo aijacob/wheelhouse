@@ -3,11 +3,12 @@
 Runs the real Electron app as the host and a Chromium browser as the
 controller. Verifies sign-in inside the app, approval by code, a real screen
 capture streaming to the browser, real pointer movement and clicks injected
-by nut-js, clipboard, and file transfer to the computer's disk.
+by libnut, keyboard input, clipboard, file transfer to the computer's disk,
+and the "ask before each connection" prompt (allow and decline).
 
 Run:  python3 e2e/run_desktop_e2e.py
 """
-import os, subprocess, sys, time, tempfile, socket, pathlib, random, shutil
+import os, re, subprocess, sys, time, tempfile, socket, pathlib, random, shutil
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -26,6 +27,23 @@ def wait_port(port):
         except OSError:
             time.sleep(0.1)
     raise RuntimeError(f'port {port} never opened')
+
+
+def click_closing(page, selector):
+    """Click a button that closes its own window; the window may vanish mid-click."""
+    try:
+        page.click(selector, no_wait_after=True)
+    except Exception as e:
+        if 'closed' not in str(e): raise
+
+
+def open_window(app, waiter, name):
+    """The newest open app window whose URL contains name (Electron may replace windows)."""
+    for _ in range(100):
+        pages = [pg for c in app.contexts for pg in c.pages if name in pg.url and not pg.is_closed()]
+        if pages: return pages[-1]
+        waiter.wait_for_timeout(200)  # unlike time.sleep, lets Playwright see new windows
+    raise AssertionError(f'no {name} window; windows: {[pg.url for c in app.contexts for pg in c.pages]}')
 
 
 def main():
@@ -104,6 +122,17 @@ def main():
             assert abs(pq.root_x - 0.25 * 1600) < 30 and abs(pq.root_y - 0.75 * 900) < 30, (pq.root_x, pq.root_y)
             print('ok  controller mouse moves the real pointer on the host')
 
+            # ---- real keyboard injection: a held key shows as down on the X server ----
+            from Xlib import XK
+            shift = xd.keysym_to_keycode(XK.string_to_keysym('Shift_L'))
+            is_down = lambda: bool(xd.query_keymap()[shift // 8] & (1 << (shift % 8)))
+            ctrl.locator('.stage .surface').focus()
+            ctrl.keyboard.down('Shift'); time.sleep(0.6)
+            held = is_down()
+            ctrl.keyboard.up('Shift'); time.sleep(0.6)
+            assert held and not is_down(), (held, is_down())
+            print('ok  controller keyboard presses and releases real keys on the host')
+
             # ---- clipboard both ways (real OS clipboard) ----
             sess = 'window.__wheelhouse.viewer.session'
             ctrl.evaluate(f"{sess}.call('clip.set', {{ text: 'sent from the browser' }})")
@@ -132,13 +161,54 @@ def main():
             print('ok  upload to disk (no overwrite), folder listing, download back')
 
             # ---- host can end; banner visible ----
-            banner = [pg for c in app.contexts for pg in c.pages if 'banner.html' in pg.url]
-            assert banner, 'no banner window while controlled'
-            banner[0].screenshot(path=SHOTS / 'd4-banner.png')
-            banner[0].click('#end')
+            banner = open_window(app, ctrl, 'banner.html')
+            banner.screenshot(path=SHOTS / 'd4-banner.png')
+            click_closing(banner, '#end')
             expect(ctrl.get_by_role('heading', name='Session ended')).to_be_visible(timeout=10000)
             ctrl.screenshot(path=SHOTS / 'd5-ended.png')
             print('ok  "End session" on the computer stops the session for the controller')
+
+            # ---- ask before each connection: allow, then decline ----
+            ctrl.goto(base + '/app.html#/devices')
+            row = ctrl.locator('li.vessel-row').filter(has=ctrl.get_by_role('button', name='Connect')).first
+            expect(row).to_be_visible(timeout=10000)
+            row.locator('button[aria-label^="Options for"]').click()
+            ctrl.get_by_role('switch', name='Ask before each connection').check()
+            expect(row.get_by_text('Asks before each connection')).to_be_visible(timeout=10000)
+            time.sleep(1)  # the computer picks up its new setting over the socket
+
+            def prompt_page():
+                for _ in range(150):
+                    pages = [pg for c in app.contexts for pg in c.pages if 'prompt.html' in pg.url and not pg.is_closed()]
+                    if pages: return pages[0]
+                    ctrl.wait_for_timeout(200)  # unlike time.sleep, lets Playwright see new windows
+                ctrl.screenshot(path=SHOTS / 'd-fail-controller.png')
+                urls = [pg.url for c in app.contexts for pg in c.pages]
+                raise AssertionError(f'no connection prompt on the computer; windows: {urls}')
+
+            def video_width():
+                return ctrl.evaluate("(document.querySelector('.stage video') || {}).videoWidth || 0")
+
+            row.get_by_role('button', name='Connect').click()
+            prompt = prompt_page()
+            prompt.wait_for_load_state()
+            time.sleep(1.5)
+            assert video_width() == 0, 'screen was shared before anyone accepted'
+            prompt.screenshot(path=SHOTS / 'd6-prompt.png')
+            click_closing(prompt, '#yes')
+            ctrl.wait_for_function("(() => { const v = document.querySelector('.stage video'); return v && v.videoWidth > 0; })()", timeout=40000)
+            print('ok  prompt on the computer, nothing shared until Allow, then streaming')
+            click_closing(open_window(app, ctrl, 'banner.html'), '#end')
+            expect(ctrl.get_by_role('heading', name='Session ended')).to_be_visible(timeout=10000)
+
+            ctrl.get_by_role('button', name='Reconnect').click()
+            prompt = prompt_page()
+            prompt.wait_for_load_state()
+            click_closing(prompt, '#no')
+            expect(ctrl.get_by_text(re.compile('declined'))).to_be_visible(timeout=15000)
+            assert video_width() == 0
+            ctrl.screenshot(path=SHOTS / 'd7-declined.png')
+            print('ok  Decline on the computer ends the request with nothing shared')
             ok = True
             browser.close()
     finally:

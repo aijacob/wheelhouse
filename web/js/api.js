@@ -75,7 +75,7 @@ export async function call(method, path, body, { as = 'user' } = {}) {
   try {
     return await raw(method, path, body, { authorization: `Bearer ${auth.accessToken}` });
   } catch (e) {
-    if (e.status !== 401 || e.code === 'bad_credentials') throw e;
+    if (e.status !== 401 || e.code === 'bad_credentials' || e.code === 'bad_totp') throw e;
     await refresh();
     return raw(method, path, body, { authorization: `Bearer ${auth.accessToken}` });
   }
@@ -109,5 +109,5 @@ export const api = {
   get: (p, o) => call('GET', p, null, o),
   post: (p, b, o) => call('POST', p, b, o),
   patch: (p, b, o) => call('PATCH', p, b, o),
-  del: (p, o) => call('DELETE', p, null, o),
+  del: (p, o = {}) => call('DELETE', p, o.body ?? null, o),
 };

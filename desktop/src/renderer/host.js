@@ -34,6 +34,9 @@ async function run() {
     return;
   }
 
+  // Identity checked: now ask the person (if set to) and accept.
+  if (!(await H.ready())) return;
+
   let stream;
   try {
     stream = await captureScreen(init.display);

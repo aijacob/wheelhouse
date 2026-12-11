@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../core/api.dart';
 import '../core/app_state.dart';
 import '../core/config.dart';
 import '../core/host_platform.dart';
@@ -140,8 +141,50 @@ class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObse
             child: const Text('Sign out'),
           ),
         ),
+        _section('Delete account', 'Erases your account, every device on it and your session history. This can’t be undone.', [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              style: TextButton.styleFrom(foregroundColor: WH.port),
+              onPressed: () => _deleteAccount(context, app),
+              child: const Text('Delete account'),
+            ),
+          ),
+        ]),
       ]),
     );
+  }
+
+  Future<void> _deleteAccount(BuildContext context, AppState app) async {
+    final pw = TextEditingController();
+    final code = TextEditingController();
+    final twoFactor = app.api.user?.twoFactor == true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Delete your Wheelhouse account?'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('This erases ${app.api.user?.email ?? 'your account'}, signs out all your devices and removes your session history.', style: WH.body(15, color: WH.ink2)),
+          const SizedBox(height: 16),
+          TextField(controller: pw, obscureText: true, autofillHints: const [AutofillHints.password], decoration: const InputDecoration(labelText: 'Password')),
+          if (twoFactor) ...[
+            const SizedBox(height: 12),
+            TextField(controller: code, keyboardType: TextInputType.number, autofillHints: const [AutofillHints.oneTimeCode], decoration: const InputDecoration(labelText: 'Code from your authenticator app')),
+          ],
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep my account')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: WH.port), onPressed: () => Navigator.pop(c, true), child: const Text('Delete account')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await app.deleteAccount(password: pw.text, code: code.text);
+      if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    } on ApiError catch (e) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   Widget _permissionRow({required String title, required bool done, required String doneText, required String todoText, required String action, required Future<void> Function() onTap}) {

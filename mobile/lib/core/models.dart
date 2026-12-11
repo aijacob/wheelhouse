@@ -35,6 +35,7 @@ class Device {
     this.lastSeenAt,
     this.createdAt,
     this.revoked = false,
+    this.recoveryUntil,
   });
 
   final String id;
@@ -51,6 +52,7 @@ class Device {
   int? lastSeenAt;
   final int? createdAt;
   final bool revoked;
+  final int? recoveryUntil;
 
   bool get viewOnly => caps.host && caps.input == 'none';
 
@@ -69,6 +71,7 @@ class Device {
         lastSeenAt: j['lastSeenAt'] as int?,
         createdAt: j['createdAt'] as int?,
         revoked: revoked,
+        recoveryUntil: j['recoveryUntil'] as int?,
       );
 }
 

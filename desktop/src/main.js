@@ -129,7 +129,9 @@ function registerProtocol() {
     let base = WEB_DIR;
     if (rel.startsWith('/desktop/')) { base = RENDERER_DIR; rel = rel.slice('/desktop'.length); }
     if (rel === '/' || rel === '') rel = '/index.html';
-    const file = path.normalize(path.join(base, rel));
+    let file = path.normalize(path.join(base, rel));
+    // Pages are linked without ".html" (privacy, terms), as on the server.
+    if (!path.extname(file) && fs.existsSync(`${file}.html`)) file = `${file}.html`;
     if (!file.startsWith(base + path.sep) || !fs.existsSync(file)) return new Response('Not found', { status: 404 });
     const res = await net.fetch(pathToFileURL(file).toString());
     const headers = new Headers(res.headers);
@@ -224,6 +226,7 @@ signal.on('state', (s) => {
   if (s === 'unauthorized' || s === 'revoked') {
     // This computer was removed from the account.
     store.set('wh.device', null);
+    store.set('wh.pins', null); // start over: keys pinned under the old device go too
     endAllSessions();
     if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.reload();
   }
@@ -266,17 +269,35 @@ function syncCaps() {
 }
 
 // ---------- hosting ----------
+// The session window first checks the controller's key against this
+// computer's pinned keys (see renderer/host.js). Only a verified device gets
+// the "Allow?" prompt or an accept, so a name the server makes up can never
+// be shown in the prompt.
 async function onIncoming(m) {
   await refreshRoster();
   const me = myDevice();
   if (!me?.allowControl) return signal.send({ type: 'session.reject', sessionId: m.sessionId, reason: 'disabled' });
-  if (me.requireApproval) {
-    const ok = await askToAccept(m);
-    if (!ok) return signal.send({ type: 'session.reject', sessionId: m.sessionId, reason: 'declined' });
-  }
-  signal.send({ type: 'session.accept', sessionId: m.sessionId });
   openSessionWindow(m);
 }
+
+ipcMain.handle('host:ready', async (e) => {
+  const s = sessionFor(e);
+  if (!s) return false;
+  if (myDevice()?.requireApproval) {
+    const ok = await askToAccept({ from: s.peer, mode: s.mode, sessionId: s.id });
+    if (!ok || !sessions.has(s.id)) {
+      sessions.delete(s.id);
+      signal.send({ type: 'session.reject', sessionId: s.id, reason: 'declined' });
+      if (!s.win.isDestroyed()) s.win.destroy();
+      return false;
+    }
+  }
+  signal.send({ type: 'session.accept', sessionId: s.id });
+  s.accepted = true;
+  updateBanner();
+  updateTray();
+  return true;
+});
 
 function askToAccept(m) {
   return new Promise((resolve) => {
@@ -375,7 +396,7 @@ ipcMain.handle('host:hello', (e) => {
 
 ipcMain.on('host:input', (e, ev) => {
   const s = sessionFor(e);
-  if (!s || s.mode !== 'control') return;
+  if (!s || !s.accepted || s.mode !== 'control') return;
   injector.handle(ev, s.display);
 });
 
@@ -390,7 +411,7 @@ ipcMain.on('host:ended', (e, reason) => {
 
 ipcMain.handle('host:rpc', async (e, method, p = {}) => {
   const s = sessionFor(e);
-  if (!s) throw new Error('No session');
+  if (!s || !s.accepted) throw new Error('No session');
   if (s.mode !== 'control') throw new Error('This is a view-only session');
   switch (method) {
     case 'clip.get': {
@@ -453,15 +474,15 @@ ipcMain.handle('host:select-screen', async (e, id) => {
 
 // File transfer (handles are per process, used by one session at a time).
 ipcMain.handle('host:open-read', (e, p) => { if (!sessionFor(e)) throw new Error('No session'); return files.openRead(p); });
-ipcMain.handle('host:read', (e, id, off, len) => files.read(id, off, len));
-ipcMain.handle('host:close-file', (e, id) => files.close(id));
+ipcMain.handle('host:read', (e, id, off, len) => { if (!sessionFor(e)) throw new Error('No session'); return files.read(id, off, len); });
+ipcMain.handle('host:close-file', (e, id) => { if (!sessionFor(e)) throw new Error('No session'); return files.close(id); });
 ipcMain.handle('host:open-write', (e, dir, name, size) => { if (!sessionFor(e)) throw new Error('No session'); return files.openWrite(dir, name, size); });
-ipcMain.handle('host:write', (e, id, chunk) => files.write(id, chunk));
-ipcMain.handle('host:commit', (e, id) => files.commit(id));
+ipcMain.handle('host:write', (e, id, chunk) => { if (!sessionFor(e)) throw new Error('No session'); return files.write(id, chunk); });
+ipcMain.handle('host:commit', (e, id) => { if (!sessionFor(e)) throw new Error('No session'); return files.commit(id); });
 
 // ---------- "being controlled" banner ----------
 function updateBanner() {
-  if (!sessions.size) {
+  if (![...sessions.values()].some((s) => s.accepted)) {
     if (bannerWin && !bannerWin.isDestroyed()) bannerWin.close();
     bannerWin = null;
     return;
@@ -480,7 +501,7 @@ function updateBanner() {
     bannerWin.loadURL('wheelhouse://app/desktop/banner.html');
     bannerWin.once('ready-to-show', () => bannerWin?.showInactive());
   }
-  bannerWin.__banner = [...sessions.values()].map((s) => ({ id: s.id, name: s.peer.name, mode: s.mode, verified: s.verified, linkCode: s.linkCode }));
+  bannerWin.__banner = [...sessions.values()].filter((s) => s.accepted).map((s) => ({ id: s.id, name: s.peer.name, mode: s.mode, verified: s.verified, linkCode: s.linkCode }));
   bannerWin.webContents.send('banner', bannerWin.__banner);
 }
 ipcMain.handle('banner:info', () => bannerWin?.__banner || []);
@@ -493,7 +514,13 @@ ipcMain.on('native:info', (e) => {
     defaultName: os.hostname().replace(/\.local$/, ''), version: app.getVersion(),
   };
 });
-ipcMain.handle('identity:sign', (_e, msg) => getIdentity().sign(msg));
+// The device key only ever signs the two Wheelhouse message types, so a bug
+// in a page can't turn it into a general-purpose signing oracle.
+const SIGNABLE = /^wheelhouse\/(endorse|dtls)\/v1\|/;
+ipcMain.handle('identity:sign', (_e, msg) => {
+  if (!SIGNABLE.test(String(msg))) throw new Error('Refusing to sign an unknown message');
+  return getIdentity().sign(msg);
+});
 ipcMain.handle('identity:reset', () => { resetIdentity(); return getIdentity().publicKey; });
 ipcMain.handle('store:get', (_e, k) => (/^wh\./.test(k) ? store.get(k) : null));
 ipcMain.handle('store:set', (_e, k, v) => {

@@ -17,7 +17,9 @@
     "dist:linux": "npm run bundle-web && electron-builder --linux"
   },
   "dependencies": {
-    "@nut-tree-fork/nut-js": "^4.2.6",
+    "@nut-tree-fork/libnut-darwin": "^2.7.5",
+    "@nut-tree-fork/libnut-linux": "^2.7.5",
+    "@nut-tree-fork/libnut-win32": "^2.7.5",
     "ws": "^8.18.0"
   },
   "devDependencies": {
@@ -28,11 +30,29 @@
   "build": {
     "appId": "ae.oldport.wheelhouse",
     "productName": "Wheelhouse",
-    "copyright": "Copyright © 2026 Athul Iyju Jacob",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["src/**", "web-bundle/**", "app-config.json", "build/tray*.png", "build/icon.png", "package.json"],
+    "copyright": "Copyright \u00a9 2026 Athul Iyju Jacob",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**",
+      "web-bundle/**",
+      "app-config.json",
+      "build/tray*.png",
+      "build/icon.png",
+      "package.json"
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64", "arm64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
       "icon": "build/icon.ico"
     },
     "nsis": {
@@ -51,6 +71,25 @@
         "NSScreenCaptureUsageDescription": "Wheelhouse shares this screen with your other devices during a session."
       }
     },
-    "linux": { "target": ["AppImage", "deb"], "category": "Utility", "icon": "build/icon.png" }
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Utility",
+      "icon": "build/icon.png"
+    },
+    "asarUnpack": [
+      "**/*.node"
+    ]
+  },
+  "overrides": {
+    "minimatch@^9.0.0": "11.0.12",
+    "minimatch@^10.0.0": "11.0.12",
+    "tar": "8.1.7"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aijacob/wheelhouse.git"
   }
 }

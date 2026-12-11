@@ -38,7 +38,11 @@ class Identity {
     await SecureStore.instance.write('identity.seed', null);
   }
 
+  /// Signs only Wheelhouse approval and handshake messages.
   Future<String> sign(String message) async {
+    if (!RegExp(r'^wheelhouse/(endorse|dtls)/v1\|').hasMatch(message)) {
+      throw StateError('Refusing to sign an unknown message');
+    }
     final sig = await _ed.sign(utf8.encode(message), keyPair: _keyPair);
     return b64u(sig.bytes);
   }

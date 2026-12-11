@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('wheelhouseNative', {
   },
   host: {
     init: () => ipcRenderer.invoke('host:init'),
+    ready: () => ipcRenderer.invoke('host:ready'),
     hello: () => ipcRenderer.invoke('host:hello'),
     input: (ev) => ipcRenderer.send('host:input', ev),
     rpc: (method, params) => ipcRenderer.invoke('host:rpc', String(method), params),

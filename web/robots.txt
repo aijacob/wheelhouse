@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /$
+Allow: /privacy
+Allow: /terms
+Allow: /llms.txt
+Disallow: /app
+Disallow: /api/
+Disallow: /download
+
+Sitemap: https://wheelhouse.oldport.ae/sitemap.xml

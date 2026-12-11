@@ -1,53 +1,33 @@
-// KeyboardEvent.code (physical key, layout independent) -> nut-js Key name.
+// KeyboardEvent.code (physical key, layout independent) -> libnut key name.
+// Names follow libnut's key table (the same one nut-js uses).
 
-const DIRECT = [
-  'Escape', 'Backspace', 'Tab', 'Space', 'Insert', 'Home', 'End', 'PageUp', 'PageDown', 'Delete',
-  'CapsLock', 'ScrollLock', 'Pause', 'NumLock', 'Minus', 'Equal', 'Backslash', 'Semicolon', 'Quote',
-  'Comma', 'Period', 'Slash', 'Enter',
-];
-
-const SPECIAL = {
-  Backquote: 'Grave',
-  BracketLeft: 'LeftBracket',
-  BracketRight: 'RightBracket',
-  IntlBackslash: 'Backslash',
-  ShiftLeft: 'LeftShift',
-  ShiftRight: 'RightShift',
-  ControlLeft: 'LeftControl',
-  ControlRight: 'RightControl',
-  AltLeft: 'LeftAlt',
-  AltRight: 'RightAlt',
-  ArrowUp: 'Up',
-  ArrowDown: 'Down',
-  ArrowLeft: 'Left',
-  ArrowRight: 'Right',
-  NumpadAdd: 'Add',
-  NumpadSubtract: 'Subtract',
-  NumpadMultiply: 'Multiply',
-  NumpadDivide: 'Divide',
-  NumpadDecimal: 'Decimal',
-  NumpadEnter: 'Enter',
-  NumpadEqual: 'NumPadEqual',
-  PrintScreen: 'Print',
-  ContextMenu: 'Menu',
-  AudioVolumeMute: 'AudioMute',
-  AudioVolumeDown: 'AudioVolDown',
-  AudioVolumeUp: 'AudioVolUp',
-  MediaPlayPause: 'AudioPlay',
-  MediaStop: 'AudioStop',
-  MediaTrackNext: 'AudioNext',
-  MediaTrackPrevious: 'AudioPrev',
+const SAME = {
+  Escape: 'escape', Backspace: 'backspace', Tab: 'tab', Space: 'space', Enter: 'enter',
+  Insert: 'insert', Delete: 'delete', Home: 'home', End: 'end', PageUp: 'pageup', PageDown: 'pagedown',
+  CapsLock: 'caps_lock', ScrollLock: 'scroll_lock', NumLock: 'num_lock',
+  Minus: '-', Equal: '=', Backslash: '\\', IntlBackslash: '\\', Semicolon: ';', Quote: "'",
+  Comma: ',', Period: '.', Slash: '/', Backquote: '`', BracketLeft: '[', BracketRight: ']',
+  ShiftLeft: 'shift', ShiftRight: 'right_shift',
+  ControlLeft: 'control', ControlRight: 'right_control',
+  AltLeft: 'alt', AltRight: 'right_alt',
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  NumpadAdd: 'add', NumpadSubtract: 'subtract', NumpadMultiply: 'multiply', NumpadDivide: 'divide',
+  NumpadDecimal: 'numpad_decimal', NumpadEnter: 'enter', NumpadEqual: 'numpad_equal',
+  PrintScreen: 'printscreen', ContextMenu: 'menu',
+  AudioVolumeMute: 'audio_mute', AudioVolumeDown: 'audio_vol_down', AudioVolumeUp: 'audio_vol_up',
+  MediaPlayPause: 'audio_play', MediaStop: 'audio_stop', MediaTrackNext: 'audio_next', MediaTrackPrevious: 'audio_prev',
 };
 
-export function nutKeyName(code, platform = process.platform) {
+const SUPER = { darwin: ['cmd', 'right_cmd'], win32: ['win', 'right_win'] };
+
+export function libnutKey(code, platform = process.platform) {
   if (typeof code !== 'string' || code.length > 32) return null;
   let m;
-  if ((m = /^Key([A-Z])$/.exec(code))) return m[1];
-  if ((m = /^Digit([0-9])$/.exec(code))) return `Num${m[1]}`;
-  if ((m = /^Numpad([0-9])$/.exec(code))) return `NumPad${m[1]}`;
-  if ((m = /^F([1-9]|1[0-9]|2[0-4])$/.exec(code))) return code;
-  if (DIRECT.includes(code)) return code;
-  if (code === 'MetaLeft' || code === 'OSLeft') return platform === 'darwin' ? 'LeftCmd' : 'LeftSuper';
-  if (code === 'MetaRight' || code === 'OSRight') return platform === 'darwin' ? 'RightCmd' : 'RightSuper';
-  return SPECIAL[code] ?? null;
+  if ((m = /^Key([A-Z])$/.exec(code))) return m[1].toLowerCase();
+  if ((m = /^Digit([0-9])$/.exec(code))) return m[1];
+  if ((m = /^Numpad([0-9])$/.exec(code))) return `numpad_${m[1]}`;
+  if ((m = /^F([1-9]|1[0-9]|2[0-4])$/.exec(code))) return `f${m[1]}`;
+  if (code === 'MetaLeft' || code === 'OSLeft') return (SUPER[platform] || ['meta'])[0];
+  if (code === 'MetaRight' || code === 'OSRight') return (SUPER[platform] || ['meta', 'right_meta'])[1];
+  return Object.hasOwn(SAME, code) ? SAME[code] : null;
 }

@@ -27,7 +27,7 @@ export function client(base) {
     get: (p, o) => call('GET', p, o),
     post: (p, body, o = {}) => call('POST', p, { ...o, body }),
     patch: (p, body, o = {}) => call('PATCH', p, { ...o, body }),
-    del: (p, o) => call('DELETE', p, o),
+    del: (p, o = {}) => call('DELETE', p, o),
   };
 }
 

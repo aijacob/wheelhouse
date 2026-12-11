@@ -43,6 +43,7 @@ dependencies:
   permission_handler: ^13.1.1
   path_provider: ^2.1.6
   file_picker: ^13.6.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

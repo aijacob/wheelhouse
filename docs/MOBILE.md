@@ -18,15 +18,19 @@ Add your upload key in `android/app/build.gradle.kts` (`signingConfigs`) before 
 
 How hosting works on Android:
 
-- **Screen**: turning on "Let your devices open this phone" asks for screen-capture consent once (`Helper.requestCapturePermission`), then starts `HostService`, a foreground service of type `mediaProjection` with a visible notification, and keeps the capture running until it's turned off.
-- **Input**: `RemoteInputService` is an Accessibility Service that performs taps, long presses, swipes (`dispatchGesture`), back/home/recents (`performGlobalAction`) and typing (`ACTION_SET_TEXT` on the focused field, `ACTION_IME_ENTER`). The person turns it on in Settings > Accessibility; the app links there.
-- **Files**: full storage browsing needs "All files access" (`MANAGE_EXTERNAL_STORAGE`), asked for only when turned on. Without it the computer sees the app's own folder.
+| Part | How it works |
+|---|---|
+| Screen | Turning on "Let your devices open this phone" asks for screen-capture consent once (`Helper.requestCapturePermission`), then starts `HostService`, a foreground service of type `mediaProjection` with a visible notification. Capture keeps running until it's turned off. |
+| Input | `RemoteInputService` is an Accessibility Service. It performs taps, long presses and swipes (`dispatchGesture`), back/home/recents (`performGlobalAction`) and typing (`ACTION_SET_TEXT` on the focused field, `ACTION_IME_ENTER`). The person turns it on in Settings > Accessibility, and the app links there. |
+| Files | Browsing all storage needs "All files access" (`MANAGE_EXTERNAL_STORAGE`), asked for only when turned on. Without it the computer sees the app's own folder. |
 
 ### Google Play declarations
 
-- **Accessibility API**: Wheelhouse uses it to let the account owner control their own phone remotely. Play requires the in-app prominent disclosure (the settings screen explains it before sending the person to Accessibility settings) and the Accessibility declaration form in Play Console. Remote-control apps are an accepted use.
-- **All files access**: declare it as a remote file-management feature. If Play rejects it, remove the permission from `AndroidManifest.xml`; everything else keeps working with the app folder.
-- **Foreground service (media projection)**: declare the screen-sharing use case.
+Wheelhouse uses the Accessibility API so the account owner can control their own phone remotely, which Play accepts for remote-control apps. Play wants an in-app prominent disclosure before the person is sent to Accessibility settings (the settings screen does this) and the Accessibility declaration form in Play Console.
+
+Declare "All files access" as a remote file-management feature. If Play rejects it, remove the permission from `AndroidManifest.xml`; everything else keeps working with the app folder.
+
+The foreground service needs the screen-sharing (media projection) use case declared.
 
 ## iPhone and iPad
 

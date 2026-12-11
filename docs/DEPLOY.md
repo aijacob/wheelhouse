@@ -51,9 +51,18 @@ docker run --rm -v deploy_wheelhouse-data:/data -v $PWD:/out alpine \
 | `MAX_DEVICES` | `25` | Devices per account |
 | `SIGNUP_LIMIT` | `10` | Sign-ups per IP per hour |
 | `STUN_URLS` | Google STUN | Comma separated |
-| `TURN_URLS`, `TURN_SECRET`, `TURN_TTL` | set by compose | Relay and credential lifetime (seconds) |
+| `TURN_URLS`, `TURN_SECRET`, `TURN_TTL` | set by compose, TTL `14400` | Relay and credential lifetime (seconds). Only approved devices get credentials |
+| `API_RATE_LIMIT` | `300` | API requests per minute from one IP address |
+| `RECOVERY_DELAY_HOURS` | `24` | Wait before a replacement device is approved when an account has lost every approved device |
+| `HISTORY_DAYS` | `90` | Days to keep each account's session log and security activity |
 | `DOWNLOAD_*_URL` | empty | Where `/download` sends people |
 | `CORS_ORIGINS` | `wheelhouse://app` | Extra origins allowed to call the API |
+
+## Before you open sign-ups
+
+- **Legal pages.** `web/privacy.html` and `web/terms.html` are drafts written from what the server actually stores. Fill in who runs the service, check the contact address (`privacy@oldport.ae`), add the governing law, and have someone qualified read them.
+- **Your domain.** If you deploy somewhere other than `wheelhouse.oldport.ae`, replace it in `web/index.html` (canonical and Open Graph tags), `web/privacy.html`, `web/terms.html`, `web/robots.txt`, `web/sitemap.xml` and `web/llms.txt`.
+- **Logs.** The server prints security events as JSON lines (`"level":"security"`). Ship them somewhere you'll see them, or at least check `docker compose logs wheelhouse | grep security` after launch.
 
 ## Scaling later
 

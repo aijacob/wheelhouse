@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS users (
   pass_hash       TEXT NOT NULL,
   totp_secret     TEXT,              -- AES-256-GCM encrypted with DATA_KEY
   totp_enabled    INTEGER NOT NULL DEFAULT 0,
+  totp_last_step  INTEGER,           -- last accepted TOTP time step (blocks replay)
   recovery_codes  TEXT,              -- JSON array of sha256 hashes
   created_at      INTEGER NOT NULL
 );
@@ -41,6 +42,8 @@ CREATE TABLE IF NOT EXISTS devices (
   allow_control     INTEGER NOT NULL DEFAULT 1,
   created_at        INTEGER NOT NULL,
   last_seen_at      INTEGER,
+  recovery_until    INTEGER,         -- account recovery: becomes trusted at this time
+                                     -- if no other device is approved by then
   revoked_at        INTEGER          -- removed devices are kept as tombstones so
                                      -- approval chains stay verifiable
 );
@@ -77,6 +80,16 @@ export function openDb(file) {
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
 
+  // Columns added after the first release. Each statement is a fixed string.
+  const hasColumn = db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?');
+  const migrations = [
+    ['users', 'totp_last_step', 'ALTER TABLE users ADD COLUMN totp_last_step INTEGER'],
+    ['devices', 'recovery_until', 'ALTER TABLE devices ADD COLUMN recovery_until INTEGER'],
+  ];
+  for (const [table, column, sql] of migrations) {
+    if (!hasColumn.get(table, column)) db.exec(sql);
+  }
+
   const q = {
     userByEmail: db.prepare('SELECT * FROM users WHERE email = ?'),
     userById: db.prepare('SELECT * FROM users WHERE id = ?'),
@@ -85,6 +98,7 @@ export function openDb(file) {
     updateUserPass: db.prepare('UPDATE users SET pass_hash = ? WHERE id = ?'),
     setTotpSecret: db.prepare('UPDATE users SET totp_secret = ?, totp_enabled = 0, recovery_codes = NULL WHERE id = ?'),
     enableTotp: db.prepare('UPDATE users SET totp_enabled = 1, recovery_codes = ? WHERE id = ?'),
+    setTotpStep: db.prepare('UPDATE users SET totp_last_step = ? WHERE id = ?'),
     disableTotp: db.prepare('UPDATE users SET totp_secret = NULL, totp_enabled = 0, recovery_codes = NULL WHERE id = ?'),
     setRecovery: db.prepare('UPDATE users SET recovery_codes = ? WHERE id = ?'),
 
@@ -93,6 +107,9 @@ export function openDb(file) {
     deleteRefresh: db.prepare('DELETE FROM refresh_tokens WHERE token_hash = ?'),
     deleteUserRefresh: db.prepare('DELETE FROM refresh_tokens WHERE user_id = ?'),
     purgeRefresh: db.prepare('DELETE FROM refresh_tokens WHERE expires_at < ?'),
+    purgeEvents: db.prepare('DELETE FROM security_events WHERE created_at < ?'),
+    purgeSessions: db.prepare("DELETE FROM sessions WHERE started_at < ? AND ended_at IS NOT NULL"),
+    deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
 
     insertDevice: db.prepare(`INSERT INTO devices (id, user_id, name, platform, caps, token_hash, public_key, trusted, require_approval, allow_control, created_at)
                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`),
@@ -100,11 +117,15 @@ export function openDb(file) {
     revokedByUser: db.prepare('SELECT * FROM devices WHERE user_id = ? AND revoked_at IS NOT NULL ORDER BY created_at'),
     countDevices: db.prepare('SELECT COUNT(*) AS n FROM devices WHERE user_id = ? AND revoked_at IS NULL'),
     countTrusted: db.prepare('SELECT COUNT(*) AS n FROM devices WHERE user_id = ? AND trusted = 1 AND revoked_at IS NULL'),
+    countEverTrusted: db.prepare('SELECT COUNT(*) AS n FROM devices WHERE user_id = ? AND trusted = 1'),
+    setDeviceRecovery: db.prepare('UPDATE devices SET recovery_until = ? WHERE id = ?'),
+    dueRecovery: db.prepare(`SELECT * FROM devices WHERE recovery_until IS NOT NULL AND recovery_until <= ?
+                             AND trusted = 0 AND revoked_at IS NULL ORDER BY recovery_until`),
     deviceById: db.prepare('SELECT * FROM devices WHERE id = ? AND revoked_at IS NULL'),
     deviceByToken: db.prepare('SELECT * FROM devices WHERE token_hash = ?'),
     updateDevice: db.prepare('UPDATE devices SET name = ?, require_approval = ?, allow_control = ? WHERE id = ?'),
     updateDeviceCaps: db.prepare('UPDATE devices SET caps = ?, platform = ? WHERE id = ?'),
-    trustDevice: db.prepare('UPDATE devices SET trusted = 1, endorsed_by = ?, endorsement = ? WHERE id = ?'),
+    trustDevice: db.prepare('UPDATE devices SET trusted = 1, endorsed_by = ?, endorsement = ?, recovery_until = NULL WHERE id = ?'),
     touchDevice: db.prepare('UPDATE devices SET last_seen_at = ? WHERE id = ?'),
     revokeDevice: db.prepare("UPDATE devices SET revoked_at = ?, token_hash = 'revoked:' || id WHERE id = ?"),
 
@@ -139,6 +160,7 @@ export function openDb(file) {
     setUserPassword: (id, hash) => q.updateUserPass.run(hash, id),
     setTotpSecret: (id, enc) => q.setTotpSecret.run(enc, id),
     enableTotp: (id, recoveryHashes) => q.enableTotp.run(JSON.stringify(recoveryHashes), id),
+    setTotpStep: (id, step) => q.setTotpStep.run(step, id),
     disableTotp: (id) => q.disableTotp.run(id),
     setRecoveryCodes: (id, hashes) => q.setRecovery.run(JSON.stringify(hashes), id),
 
@@ -152,6 +174,15 @@ export function openDb(file) {
     dropRefresh: (hash) => q.deleteRefresh.run(hash),
     dropAllRefresh: (userId) => q.deleteUserRefresh.run(userId),
     purgeExpired: () => q.purgeRefresh.run(now()),
+    // Account history (sign-in events, session log) is kept for a limited time.
+    purgeHistory: (maxAgeMs) => {
+      const cutoff = now() - maxAgeMs;
+      q.purgeEvents.run(cutoff);
+      q.purgeSessions.run(cutoff);
+    },
+    // Removes the account and, through ON DELETE CASCADE, its devices,
+    // tokens, session log and security events.
+    deleteUser: (id) => q.deleteUser.run(id),
 
     createDevice({ userId, name, platform, caps, tokenHash, publicKey, trusted, requireApproval }) {
       const id = crypto.randomUUID();
@@ -161,6 +192,9 @@ export function openDb(file) {
     listDevices: (userId) => q.devicesByUser.all(userId),
     countDevices: (userId) => q.countDevices.get(userId).n,
     countTrusted: (userId) => q.countTrusted.get(userId).n,
+    countEverTrusted: (userId) => q.countEverTrusted.get(userId).n,
+    setRecovery: (id, until) => q.setDeviceRecovery.run(until, id),
+    dueRecovery: () => q.dueRecovery.all(now()),
     findDevice: (id) => q.deviceById.get(id) ?? null,
     findDeviceByTokenHash: (hash) => q.deviceByToken.get(hash) ?? null,
     updateDevice: (id, { name, requireApproval, allowControl }) =>
@@ -198,6 +232,7 @@ export function publicDevice(row, online = false) {
     endorsedBy: row.endorsed_by,
     endorsement: row.endorsement,
     requireApproval: !!row.require_approval,
+    recoveryUntil: row.recovery_until ?? null,
     allowControl: !!row.allow_control,
     createdAt: row.created_at,
     lastSeenAt: row.last_seen_at,

@@ -3,20 +3,23 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { nutKeyName } from '../src/host/keymap.js';
+import { libnutKey } from '../src/host/keymap.js';
 import { list, cleanName, FileHandles } from '../src/host/files.js';
 
-test('key codes map to nut-js keys', () => {
-  assert.equal(nutKeyName('KeyQ'), 'Q');
-  assert.equal(nutKeyName('Digit7'), 'Num7');
-  assert.equal(nutKeyName('Numpad3'), 'NumPad3');
-  assert.equal(nutKeyName('F12'), 'F12');
-  assert.equal(nutKeyName('ArrowLeft'), 'Left');
-  assert.equal(nutKeyName('Backquote'), 'Grave');
-  assert.equal(nutKeyName('MetaLeft', 'win32'), 'LeftSuper');
-  assert.equal(nutKeyName('MetaLeft', 'darwin'), 'LeftCmd');
-  assert.equal(nutKeyName('Fn'), null);
-  assert.equal(nutKeyName({}), null);
+test('key codes map to libnut keys', () => {
+  assert.equal(libnutKey('KeyQ'), 'q');
+  assert.equal(libnutKey('Digit7'), '7');
+  assert.equal(libnutKey('Numpad3'), 'numpad_3');
+  assert.equal(libnutKey('F12'), 'f12');
+  assert.equal(libnutKey('ArrowLeft'), 'left');
+  assert.equal(libnutKey('Backquote'), '`');
+  assert.equal(libnutKey('ShiftRight'), 'right_shift');
+  assert.equal(libnutKey('MetaLeft', 'win32'), 'win');
+  assert.equal(libnutKey('MetaLeft', 'darwin'), 'cmd');
+  assert.equal(libnutKey('MetaLeft', 'linux'), 'meta');
+  assert.equal(libnutKey('Fn'), null);
+  assert.equal(libnutKey('constructor'), null);
+  assert.equal(libnutKey({}), null);
 });
 
 test('incoming file names are made safe', () => {

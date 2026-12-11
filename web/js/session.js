@@ -188,7 +188,7 @@ export class ControllerSession extends Base {
     this.emit('status', 'requesting');
 
     const first = await this.signal.waitFor((m) => m.ref === ref && (m.type === 'session.pending' || m.type === 'session.rejected'), 15_000)
-      .catch(() => { throw new SessionError('The server did not answer. Check your connection.', 'timeout'); });
+      .catch(() => { throw new SessionError('The server did not answer. Check your connection.', 'server-timeout'); });
     if (first.type === 'session.rejected') throw new SessionError(first.message || rejectText(first.reason), first.reason);
     this.sessionId = first.sessionId;
     this.emit('status', this.target.requireApproval ? 'awaiting-approval' : 'waiting');

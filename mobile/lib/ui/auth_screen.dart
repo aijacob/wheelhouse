@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/app_state.dart';
+import '../core/config.dart';
 import 'theme.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -64,7 +66,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 Text('Wheelhouse', style: WH.stern(18, color: WH.hullInk, weight: 800)),
               ]),
               const SizedBox(height: 28),
-              Text('Your laptop from your phone. Your phone from your laptop.', style: WH.stern(30, color: WH.hullInk, weight: 820).copyWith(height: 1.02)),
+              Text('Your laptop from your phone, and your phone from your laptop', style: WH.stern(30, color: WH.hullInk, weight: 820).copyWith(height: 1.02)),
               const SizedBox(height: 14),
               Text('Open any of your devices from any other, take control, move files and copy text across. Every session is encrypted end to end.',
                   style: WH.body(15, color: WH.hullInk2)),
@@ -80,8 +82,8 @@ class _AuthScreenState extends State<AuthScreen> {
                   needCode
                       ? 'Enter the 6-digit code from your authenticator app, or a recovery code.'
                       : signup
-                          ? 'One account for all your devices.'
-                          : 'Welcome back. Your devices are waiting.',
+                          ? 'One account for all your computers and phones.'
+                          : 'Sign in to reach your computers and phones.',
                   style: WH.body(15, color: WH.ink2),
                 ),
                 const SizedBox(height: 22),
@@ -143,6 +145,12 @@ class _AuthScreenState extends State<AuthScreen> {
                           }),
                   child: Text(needCode ? 'Use a different account' : signup ? 'I already have an account' : 'Create an account'),
                 ),
+                const SizedBox(height: 24),
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  _legalLink('Privacy policy', 'privacy'),
+                  const SizedBox(width: 8),
+                  _legalLink('Terms of use', 'terms'),
+                ]),
               ]),
             ),
           ),
@@ -150,4 +158,10 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
     );
   }
+
+  Widget _legalLink(String label, String page) => TextButton(
+        style: TextButton.styleFrom(foregroundColor: WH.ink2, textStyle: WH.body(13)),
+        onPressed: () => launchUrl(Uri.parse('${AppConfig.serverUrl}/$page'), mode: LaunchMode.externalApplication),
+        child: Text(label),
+      );
 }

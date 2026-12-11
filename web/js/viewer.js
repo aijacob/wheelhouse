@@ -82,6 +82,9 @@ export function openViewer({ root, target, app, onExit }) {
     session.on('end', (reason) => {
       if (closed) return;
       cleanupInput();
+      closePanel();
+      toolsTop.replaceChildren();
+      toolsBottom.replaceChildren();
       whoSub.textContent = 'Disconnected';
       setMsg('Session ended', textFor(reason), { actions: [backBtn(), h('button.primary', { onclick: () => start() }, 'Reconnect')] });
     });
@@ -91,7 +94,7 @@ export function openViewer({ root, target, app, onExit }) {
       await session.start();
     } catch (e) {
       if (closed) return;
-      const m = e instanceof SessionError ? e.message : (e?.message || 'Couldn’t connect.');
+      const m = e instanceof SessionError ? (knownReason(e.code) || e.message) : (e?.message || 'Couldn’t connect.');
       setMsg('Couldn’t connect', m, { actions: [backBtn(), retryBtn()] });
       return;
     }
@@ -109,14 +112,19 @@ export function openViewer({ root, target, app, onExit }) {
     }
   }
 
-  function textFor(reason) {
-    return ({
+  const knownReason = (reason) => (reason && reasons()[reason]) || null;
+  const textFor = (reason) => knownReason(reason) || `The session closed (${reason}).`;
+  function reasons() {
+    return {
       'peer-disconnected': `${target.name} went offline.`,
       'host-stopped': `The session was ended on ${target.name}.`,
       'connection-failed': 'The network link dropped.',
       cancelled: 'You cancelled the request.',
+      declined: `${target.name} declined the request.`,
+      rejected: `${target.name} declined the request.`,
+      timeout: `Nobody answered on ${target.name}.`,
       ended: 'The session was closed.',
-    })[reason] || `The session closed (${reason}).`;
+    };
   }
 
   // ---------- input ----------
@@ -229,7 +237,7 @@ export function openViewer({ root, target, app, onExit }) {
   function keysPanel() {
     const k = (label, codes, note) => h('button', { onclick: () => { input.combo(codes); toast(`Sent ${label}`); }, title: note }, label);
     const body = h('div',
-      h('p', { style: { color: 'var(--ink-2)', fontSize: '0.9rem' } }, 'Shortcuts your own computer would otherwise catch. In full screen, most of these keys pass through directly.'),
+      h('p', { style: { color: 'var(--ink-2)', fontSize: 'var(--fs-sm)' } }, 'Shortcuts your own computer would otherwise catch. In full screen, most of these keys pass through directly.'),
       h('div.key-grid',
         isMac() ? k('Spotlight', ['MetaLeft', 'Space']) : k('Start menu', ['MetaLeft']),
         k(isMac() ? 'App switcher' : 'Alt + Tab', isMac() ? ['MetaLeft', 'Tab'] : ['AltLeft', 'Tab']),
@@ -242,7 +250,7 @@ export function openViewer({ root, target, app, onExit }) {
       h('h3', 'Screen'),
       h('div.key-grid',
         h('button', { onclick: async () => { try { await session.call('power.lock'); toast(`${target.name} is locked.`); } catch (e) { toast(e.message, { kind: 'error' }); } } }, 'Lock computer')),
-      h('p', { style: { color: 'var(--ink-2)', fontSize: '0.85rem', marginTop: '14px' } },
+      h('p', { style: { color: 'var(--ink-2)', fontSize: 'var(--fs-sm)', marginTop: '14px' } },
         'Ctrl + Alt + Delete and the Windows sign-in screen can’t be reached remotely. Windows reserves them.'));
     return { title: 'Special keys', body };
   }
@@ -344,9 +352,9 @@ export function openViewer({ root, target, app, onExit }) {
     }
     function progressRow(label) {
       const bar = h('i');
-      const row = h('div', { style: { marginTop: '10px', fontSize: '0.85rem' } }, h('div', label), h('div.progress', bar));
+      const row = h('div', { style: { marginTop: '10px', fontSize: 'var(--fs-sm)' } }, h('div', label), h('div.progress', bar));
       transfers.prepend(row);
-      return { set: (n, total) => { bar.style.width = `${total ? (100 * n) / total : 100}%`; }, done: () => setTimeout(() => row.remove(), 1500) };
+      return { set: (n, total) => { bar.style.transform = `scaleX(${total ? n / total : 1})`; }, done: () => setTimeout(() => row.remove(), 1500) };
     }
     async function download(e) {
       const p = progressRow(`Downloading ${e.name}`);
@@ -374,7 +382,7 @@ export function openViewer({ root, target, app, onExit }) {
         } }, svgIcon('upload'), 'Send files here'),
         fileInput),
       crumbs, list, transfers,
-      h('p', { style: { color: 'var(--ink-2)', fontSize: '0.85rem', marginTop: '14px' } }, 'Tip: drop files anywhere on the screen to send them to the Downloads folder.'));
+      h('p', { style: { color: 'var(--ink-2)', fontSize: 'var(--fs-sm)', marginTop: '14px' } }, 'Tip: drop files anywhere on the screen to send them to the Downloads folder.'));
     showRoots();
     return { title: `Files on ${target.name}`, body };
   }
@@ -482,6 +490,9 @@ export function openViewer({ root, target, app, onExit }) {
     clearInterval(statsTimer);
     cleanupInput();
     closePanel();
+    // Session tools only make sense while connected.
+    toolsTop.replaceChildren();
+    toolsBottom.replaceChildren();
     if (session && !session.closed) session.end('ended');
     session = null;
     video.srcObject = null;

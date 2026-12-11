@@ -27,7 +27,8 @@ class WH {
         fontFamily: family,
         fontSize: size,
         height: 1.1,
-        letterSpacing: -0.2,
+        // Tight tracking only at display sizes.
+        letterSpacing: size >= 24 ? -0.01 * size : 0,
         color: color,
         fontVariations: [FontVariation('wdth', 125), FontVariation('wght', weight)],
       );

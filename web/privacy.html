@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Privacy policy | Wheelhouse</title>
+  <meta name="description" content="What Wheelhouse stores about you, what it never sees, and how to delete your account.">
+  <meta name="theme-color" content="#16232a">
+  <link rel="canonical" href="https://wheelhouse.oldport.ae/privacy">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Owner review needed before launch: operator name, contact address and
+       anything your hosting provider or backups change. See docs/DEPLOY.md. -->
+  <main class="legal">
+    <a class="wordmark" href="./"><svg class="icon"><use href="icons.svg#helm"/></svg>Wheelhouse</a>
+    <h1>Privacy policy</h1>
+    <p class="meta">Last updated 11 December 2026</p>
+
+    <p>Wheelhouse lets you open and control your own computers and phones from each other. This page explains what the Wheelhouse server keeps about you and how to remove it. It starts with what the server never receives.</p>
+
+    <h2>What never reaches our server</h2>
+    <p>Your screen, keystrokes, taps, clipboard and files travel directly between your devices over an encrypted WebRTC link. When two devices can’t reach each other directly, a relay server forwards the traffic, but it only handles encrypted packets and can’t read them. Each device signs its encryption certificate with a key that stays on that device, so the server can’t pose as one of your devices to listen in.</p>
+
+    <h2>What we store</h2>
+    <table class="legal-table">
+      <thead><tr><th>Data</th><th>What it includes</th><th>Kept until</th></tr></thead>
+      <tbody>
+        <tr><td>Account</td><td>Email address, name and a scrypt hash of your password. With two-step sign-in on, also an encrypted authenticator secret and hashed recovery codes.</td><td>You delete the account</td></tr>
+        <tr><td>Devices</td><td>The name you give each device, its platform (for example Windows or Android), what it can do, its public key, which device approved it and when it was last online. A removed device stays as a short record so its key can’t be reused.</td><td>You delete the account</td></tr>
+        <tr><td>Session log</td><td>Which device connected to which, when, for how long and how it ended.</td><td>90 days</td></tr>
+        <tr><td>Security activity</td><td>Sign-ins, failed sign-ins, password and two-step changes and device changes, with the IP address involved. You can see it under Account and security.</td><td>90 days</td></tr>
+        <tr><td>Server logs</td><td>Security events such as failed sign-ins and blocked requests, with IP addresses, so we can spot abuse.</td><td>Overwritten as the logs rotate</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Your browser and apps</h2>
+    <p>Wheelhouse doesn’t use cookies or tracking of any kind. The web app keeps your sign-in tokens and this device’s key in your browser’s local storage. The phone and desktop apps keep them in the system’s secure storage. Signing out removes them.</p>
+
+    <h2>Who else is involved</h2>
+    <p>The server runs with a hosting provider that stores the data above on our behalf. To find a direct route between your devices, they contact a public STUN server (by default one run by Google), which sees their IP addresses but nothing else. We don’t sell or share your data with anyone else, and we only disclose it when the law requires us to.</p>
+
+    <h2>Deleting your data</h2>
+    <p>Open Account and security and choose Delete account. Everything in the table above except server logs is erased straight away, and every device is signed out. You can also remove a single device from the device list at any time.</p>
+
+    <h2>Your rights</h2>
+    <p>You can see most of what we hold in the app itself, change your name and password in settings, and delete everything as described above. For a copy of your data or anything else about this policy, email <a href="mailto:privacy@oldport.ae">privacy@oldport.ae</a>.</p>
+
+    <h2>Changes</h2>
+    <p>If this policy changes in a way that affects you, we’ll update the date above and give notice before the change takes effect.</p>
+
+    <p class="legal-links"><a href="terms">Terms of use</a> <a href="./">Sign in</a></p>
+  </main>
+</body>
+</html>

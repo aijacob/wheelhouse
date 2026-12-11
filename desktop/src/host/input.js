@@ -1,25 +1,30 @@
-// Injects remote mouse and keyboard input with nut-js.
+// Injects remote mouse and keyboard input with libnut, the native core of
+// nut-js (without its image libraries, which Wheelhouse doesn't need).
 //
-// Events are applied strictly in order through a promise queue, because
-// nut-js calls are async and a key-up overtaking its key-down would leave a
-// key stuck.
+// libnut calls are synchronous, but events still go through one queue so a
+// slow call never lets a key-up overtake its key-down.
 
+import { createRequire } from 'node:module';
 import { screen } from 'electron';
-import { nutKeyName } from './keymap.js';
+import { libnutKey } from './keymap.js';
 
-let nut = null;
-async function loadNut() {
-  if (nut) return nut;
-  const mod = await import('@nut-tree-fork/nut-js');
-  mod.mouse.config.autoDelayMs = 0;
-  mod.mouse.config.mouseSpeed = 100000;
-  mod.keyboard.config.autoDelayMs = 0;
-  nut = mod;
-  return nut;
+const require = createRequire(import.meta.url);
+let lib = null;
+function libnut() {
+  if (lib) return lib;
+  const pkg = { win32: '@nut-tree-fork/libnut-win32', darwin: '@nut-tree-fork/libnut-darwin' }[process.platform]
+    || '@nut-tree-fork/libnut-linux';
+  lib = require(pkg);
+  lib.setMouseDelay(0);
+  lib.setKeyboardDelay(0);
+  return lib;
 }
 
 const MAX_TEXT = 4000;
-const BUTTONS = ['LEFT', 'MIDDLE', 'RIGHT'];
+const BUTTONS = ['left', 'middle', 'right'];
+const STEP = 40; // pixels of controller scroll per wheel notch
+
+const clampNum = (v, max) => (Number.isFinite(v) ? Math.max(-max, Math.min(max, v)) : 0);
 
 export class InputInjector {
   constructor() {
@@ -27,7 +32,6 @@ export class InputInjector {
     this.heldKeys = new Set();
     this.heldButtons = new Set();
     this.scrollAcc = { x: 0, y: 0 };
-    this.lastPoint = null;
   }
 
   // display: an Electron Display (bounds in DIP)
@@ -36,50 +40,44 @@ export class InputInjector {
     return this.queue;
   }
 
-  async #apply(ev, display) {
+  #apply(ev, display) {
     if (!ev || typeof ev.t !== 'string') return;
-    const n = await loadNut();
+    const n = libnut();
     switch (ev.t) {
       case 'mm': {
         const p = this.#toScreen(ev.x, ev.y, display);
-        if (!p) return;
-        this.lastPoint = p;
-        await n.mouse.setPosition(new n.Point(p.x, p.y));
+        if (p) n.moveMouse(p.x, p.y);
         return;
       }
       case 'md':
       case 'mu': {
-        const b = BUTTONS[ev.b] ?? 'LEFT';
-        if (ev.t === 'md') { this.heldButtons.add(b); await n.mouse.pressButton(n.Button[b]); }
-        else { this.heldButtons.delete(b); await n.mouse.releaseButton(n.Button[b]); }
+        const b = BUTTONS[ev.b] ?? 'left';
+        if (ev.t === 'md') this.heldButtons.add(b); else this.heldButtons.delete(b);
+        n.mouseToggle(ev.t === 'md' ? 'down' : 'up', b);
         return;
       }
       case 'wh': {
-        // Pixel deltas from the controller become wheel notches.
         this.scrollAcc.y += clampNum(ev.dy, 5000);
         this.scrollAcc.x += clampNum(ev.dx, 5000);
-        const STEP = 40;
         const ny = Math.trunc(this.scrollAcc.y / STEP);
         const nx = Math.trunc(this.scrollAcc.x / STEP);
         this.scrollAcc.y -= ny * STEP;
         this.scrollAcc.x -= nx * STEP;
-        if (ny > 0) await n.mouse.scrollDown(ny);
-        if (ny < 0) await n.mouse.scrollUp(-ny);
-        if (nx > 0) await n.mouse.scrollRight(nx);
-        if (nx < 0) await n.mouse.scrollLeft(-nx);
+        // libnut: positive y scrolls up, positive x scrolls right.
+        if (ny || nx) n.scrollMouse(nx, -ny);
         return;
       }
       case 'kd':
       case 'ku': {
-        const name = nutKeyName(ev.code);
-        if (!name || n.Key[name] === undefined) return;
-        if (ev.t === 'kd') { this.heldKeys.add(name); await n.keyboard.pressKey(n.Key[name]); }
-        else { this.heldKeys.delete(name); await n.keyboard.releaseKey(n.Key[name]); }
+        const key = libnutKey(ev.code);
+        if (!key) return;
+        if (ev.t === 'kd') this.heldKeys.add(key); else this.heldKeys.delete(key);
+        n.keyToggle(key, ev.t === 'kd' ? 'down' : 'up', []);
         return;
       }
       case 'text': {
         const s = String(ev.s ?? '').slice(0, MAX_TEXT);
-        if (s) await n.keyboard.type(s);
+        if (s) n.typeString(s);
         return;
       }
       default:
@@ -97,15 +95,13 @@ export class InputInjector {
 
   // Let go of anything still pressed when a session ends.
   releaseAll() {
-    this.queue = this.queue.then(async () => {
-      if (!nut) return;
-      for (const k of this.heldKeys) await nut.keyboard.releaseKey(nut.Key[k]).catch(() => {});
-      for (const b of this.heldButtons) await nut.mouse.releaseButton(nut.Button[b]).catch(() => {});
+    this.queue = this.queue.then(() => {
+      if (!lib) return;
+      for (const k of this.heldKeys) { try { lib.keyToggle(k, 'up', []); } catch { /* ignore */ } }
+      for (const b of this.heldButtons) { try { lib.mouseToggle('up', b); } catch { /* ignore */ } }
       this.heldKeys.clear();
       this.heldButtons.clear();
     });
     return this.queue;
   }
 }
-
-const clampNum = (v, max) => (Number.isFinite(v) ? Math.max(-max, Math.min(max, v)) : 0);

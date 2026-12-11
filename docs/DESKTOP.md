@@ -15,7 +15,7 @@ npm run dist:win   # NSIS installer in desktop/dist/ (run on Windows)
 | `src/main.js` | Tray, windows, the always-on signaling socket, accepting sessions, OS actions (clipboard, files, apps, lock) |
 | `src/signal.js` | WebSocket with reconnect; reconnects on wake and unlock |
 | `src/store.js` | Encrypted vault (safeStorage) for tokens, pinned keys and the device key |
-| `src/host/input.js` | Mouse and keyboard injection with nut-js, strictly ordered, releases held keys when a session ends |
+| `src/host/input.js` | Mouse and keyboard injection with libnut (the native core of nut-js), strictly ordered, releases held keys when a session ends |
 | `src/host/files.js` | Folder listing and transfers (never overwrites, `.part` files, safe names) |
 | `src/host/apps.js` | Start Menu / Applications / .desktop scanning |
 | `src/renderer/host.js` | Hidden per-session window: verifies the controller, captures the screen, runs the shared WebRTC host |

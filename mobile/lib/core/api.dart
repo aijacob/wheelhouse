@@ -110,7 +110,7 @@ class Api {
     try {
       return await _raw(method, path, body, {'authorization': 'Bearer ${auth!['accessToken']}'});
     } on ApiError catch (e) {
-      if (e.status != 401 || e.code == 'bad_credentials') rethrow;
+      if (e.status != 401 || e.code == 'bad_credentials' || e.code == 'bad_totp') rethrow;
       await _refresh();
       return _raw(method, path, body, {'authorization': 'Bearer ${auth!['accessToken']}'});
     }
@@ -119,7 +119,7 @@ class Api {
   Future<Map<String, dynamic>> get(String p, {As as = As.user}) => call('GET', p, as: as);
   Future<Map<String, dynamic>> post(String p, Object? b, {As as = As.user}) => call('POST', p, body: b, as: as);
   Future<Map<String, dynamic>> patch(String p, Object? b, {As as = As.user}) => call('PATCH', p, body: b, as: as);
-  Future<Map<String, dynamic>> delete(String p, {As as = As.user}) => call('DELETE', p, as: as);
+  Future<Map<String, dynamic>> delete(String p, {As as = As.user, Object? body}) => call('DELETE', p, body: body, as: as);
 
   Future<void> signup(String email, String password, String? name) async =>
       _saveAuth(await _raw('POST', '/auth/signup', {'email': email, 'password': password, if (name != null && name.isNotEmpty) 'name': name}, {}));
