@@ -76,10 +76,12 @@ jobs:
           if [ -n "$CSC_LINK" ] && [ -n "$APPLE_API_KEY_BASE64" ]; then
             echo "$APPLE_API_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
             export APPLE_API_KEY="$RUNNER_TEMP/AuthKey.p8"
-            npx electron-builder --mac -c.mac.notarize=true
+            npx electron-builder --mac --publish never -c.mac.notarize=true
           else
             echo "::warning::No signing secrets: building an unsigned app (macOS will block it until opened with right-click, Open)."
-            CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac
+            # Empty secrets arrive as empty strings, which electron-builder reads as a file path.
+            unset CSC_LINK CSC_KEY_PASSWORD
+            CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac --publish never
           fi
       - uses: actions/upload-artifact@v4
         with:
@@ -99,7 +101,7 @@ jobs:
         run: |
           npm ci
           npm run bundle-web
-          npx electron-builder --linux AppImage deb --x64
+          npx electron-builder --linux AppImage deb --x64 --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: linux

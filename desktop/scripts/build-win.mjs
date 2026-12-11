@@ -18,7 +18,7 @@ if (!makensis) {
 }
 
 run('node', ['scripts/copy-web.mjs']);
-run('npx', ['electron-builder', '--win', 'dir', '--x64']);
+run('npx', ['electron-builder', '--win', 'dir', '--x64', '--publish', 'never']);
 
 const out = path.join(root, 'dist', `Wheelhouse-Setup-${version}-x64.exe`);
 execFileSync(makensis, ['-V2', `-DVERSION=${version}`, `-DSRC=${path.join(root, 'dist', 'win-unpacked')}`, `-DOUT=${out}`, path.join(root, 'build', 'installer.nsi')], { stdio: 'inherit' });
