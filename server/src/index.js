@@ -83,8 +83,8 @@ export function createServer(cfg = loadConfig()) {
     if (url) return res.redirect(302, url);
     res.status(404).type('text').send('Downloads are not published yet. Ask the person who runs this Wheelhouse server for the installer.');
   });
-  // Installers served by this server (the repo is private, so its GitHub
-  // releases can't be downloaded publicly). Put files in DOWNLOADS_DIR.
+  // Installers served by this server, so downloads work from your own domain
+  // (or with no GitHub account). Put files in DOWNLOADS_DIR.
   if (cfg.downloadsDir && fs.existsSync(cfg.downloadsDir)) {
     app.use('/downloads', express.static(cfg.downloadsDir, {
       index: false, dotfiles: 'ignore', maxAge: '1h',

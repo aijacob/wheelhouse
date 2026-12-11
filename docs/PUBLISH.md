@@ -23,7 +23,7 @@ Build them locally (`npm run dist:win`, `dist:mac`, `dist:linux` in `desktop/`) 
 git tag v1.0.0 && git push origin v1.0.0
 ```
 
-The repo is private, so release files aren't public. To offer downloads, copy the installers into `deploy/downloads/` on the server; it serves them at `/downloads/`, and `/download` sends each visitor to the right one (set the `DOWNLOAD_*_URL` variables in `.env`).
+The repo is public, so anyone can download a published release's files. Publish the draft release when the server is live. The server can also hand out the installers itself: copy them into `deploy/downloads/`; it serves them at `/downloads/`, and `/download` sends each visitor to the right one (set the `DOWNLOAD_*_URL` variables in `.env`, or point them at the release files).
 
 **Signing.** Unsigned installers work, but:
 
@@ -49,7 +49,7 @@ The repo is private, so release files aren't public. To offer downloads, copy th
 ## 4. App Store (iPhone and iPad)
 
 1. Enrol in the Apple Developer Program as an organisation (needs a D-U-N-S number for Old Port Solutions LLC).
-2. Done on 11 December 2026: the App IDs `ae.oldport.wheelhouse` and `ae.oldport.wheelhouse.broadcast` are registered with the App Group `group.ae.oldport.wheelhouse`, and App Store Connect has the app as **Wheelhouse Remote Desktop** (the name "Wheelhouse" was taken; the home screen still shows Wheelhouse). SKU `wheelhouse-ios`.
+2. In Certificates, Identifiers and Profiles, the App IDs `ae.oldport.wheelhouse` and `ae.oldport.wheelhouse.broadcast` are registered with the App Group `group.ae.oldport.wheelhouse`. In App Store Connect, create the app with bundle ID `ae.oldport.wheelhouse` (the name "Wheelhouse" is taken on the App Store, so pick another listing name; the home screen still shows Wheelhouse).
 3. Subscriptions and notifications as in [DEPLOY.md](DEPLOY.md#in-app-purchases-iphone-and-android).
 4. Build: on a Mac, `flutter build ipa` in `mobile/`, then upload with Xcode or Transporter. Or set the `APPLE_*` secrets and the repository variable `IOS_RELEASE=true`, and the workflow archives and uploads to TestFlight.
 5. Fill in the listing (below), App Privacy, age rating (4+), and the review notes.
@@ -76,7 +76,7 @@ Set these in GitHub, Settings, Secrets and variables, Actions. Each one is optio
 
 ## 6. Store listing text
 
-**Name:** Wheelhouse Remote Desktop (App Store; "Wheelhouse" is taken) · Wheelhouse (Google Play)
+**Name:** Wheelhouse (pick a longer App Store name; "Wheelhouse" alone is taken there)
 
 **Subtitle (App Store, 30 characters):** Your computers, from your phone
 
