@@ -17,7 +17,7 @@ Apple and Google both review with the live server, so it must be up before you s
 | `Wheelhouse-<version>-linux-x86_64.AppImage` | Any 64-bit Linux desktop |
 | `Wheelhouse-<version>-linux-amd64.deb` | Ubuntu, Debian, Mint |
 
-Build them locally (`npm run dist:win`, `dist:mac`, `dist:linux` in `desktop/`) or let GitHub build all of them: push a tag and the **Release** workflow attaches every installer to a draft GitHub release.
+Build them locally (`npm run dist:win`, `dist:mac`, `dist:linux` in `desktop/`) or let GitHub build all of them: push a tag, or open Actions, Release, Run workflow and enter the version. The **Release** workflow attaches every installer to a draft GitHub release.
 
 ```bash
 git tag v1.0.0 && git push origin v1.0.0

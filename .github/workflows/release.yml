@@ -1,5 +1,7 @@
-# Builds every installer when a version tag is pushed (git tag v0.1.0 &&
-# git push origin v0.1.0) and attaches them to a GitHub release.
+# Builds every installer and attaches them to a draft GitHub release, either
+# when a version tag is pushed (git tag v1.0.0 && git push origin v1.0.0) or
+# when started by hand from the Actions tab with a version, in which case the
+# release creates the tag on the commit it built.
 #
 # Signing is optional: each job signs when its secrets are set and builds
 # unsigned otherwise. See docs/PUBLISH.md for the secrets.
@@ -9,6 +11,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version tag to release, e.g. v1.0.0
+        required: true
+        default: v1.0.0
 
 permissions:
   contents: write
@@ -130,11 +137,13 @@ jobs:
           PROPS
       - name: Build
         working-directory: mobile
+        env:
+          VERSION: ${{ inputs.version || github.ref_name }}
         run: |
           flutter pub get
           flutter build appbundle --release --build-number=${{ github.run_number }}
           flutter build apk --release --build-number=${{ github.run_number }}
-          mv build/app/outputs/flutter-apk/app-release.apk "build/Wheelhouse-${GITHUB_REF_NAME#v}-android.apk"
+          mv build/app/outputs/flutter-apk/app-release.apk "build/Wheelhouse-${VERSION#v}-android.apk"
       - name: Upload to Google Play (internal testing)
         if: env.HAS_PLAY == 'true' && env.HAS_KEY == 'true'
         uses: r0adkll/upload-google-play@v1
@@ -200,6 +209,9 @@ jobs:
           sha256sum *.exe *.dmg *.zip *.AppImage *.deb *.apk > SHA256SUMS.txt 2>/dev/null || true
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.version || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: Wheelhouse ${{ inputs.version || github.ref_name }}
           draft: true
           files: |
             *.exe
