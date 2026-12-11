@@ -78,11 +78,19 @@ export function createServer(cfg = loadConfig()) {
   // /download?for=windows|macos|android|ios redirects to the store or installer.
   app.get('/download', (req, res) => {
     const ua = req.get('user-agent') || '';
-    const guess = /Android/.test(ua) ? 'android' : /iPhone|iPad/.test(ua) ? 'ios' : /Mac OS X/.test(ua) ? 'macos' : 'windows';
+    const guess = /Android/.test(ua) ? 'android' : /iPhone|iPad/.test(ua) ? 'ios' : /Mac OS X/.test(ua) ? 'macos' : /Linux|X11/.test(ua) ? 'linux' : 'windows';
     const url = cfg.downloads[req.query.for] || cfg.downloads[guess];
     if (url) return res.redirect(302, url);
     res.status(404).type('text').send('Downloads are not published yet. Ask the person who runs this Wheelhouse server for the installer.');
   });
+  // Installers served by this server (the repo is private, so its GitHub
+  // releases can't be downloaded publicly). Put files in DOWNLOADS_DIR.
+  if (cfg.downloadsDir && fs.existsSync(cfg.downloadsDir)) {
+    app.use('/downloads', express.static(cfg.downloadsDir, {
+      index: false, dotfiles: 'ignore', maxAge: '1h',
+      setHeaders: (res) => res.setHeader('Content-Disposition', 'attachment'),
+    }));
+  }
   const api = createApi({ cfg, db, hub, sealer: makeSealer(cfg.dataKey) });
   app.use('/api', api);
 

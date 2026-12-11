@@ -5,7 +5,7 @@ cd desktop
 npm install
 npm run dev        # against http://localhost:8080
 npm start          # against desktop/app-config.json serverUrl
-npm run dist:win   # NSIS installer in desktop/dist/ (run on Windows)
+npm run dist:win   # Windows installer in desktop/dist/ (any OS with NSIS 3 installed)
 ```
 
 ## How it's put together
@@ -32,6 +32,6 @@ The shared web UI is copied into `web-bundle/` at build time (`npm run bundle-we
 
 ## Signing before release
 
-- **Windows**: sign the installer with an EV or OV code-signing certificate (`CSC_LINK`, `CSC_KEY_PASSWORD` for electron-builder), or SmartScreen will warn people. Remote-access tools without a signature are often flagged by antivirus.
+- **Windows**: the installer is packaged by `scripts/build-win.mjs` with `build/installer.nsi` (per-user install, no admin rights, Start menu and desktop shortcuts, an Apps and features entry). Sign it (the Release workflow can use Azure Trusted Signing) or SmartScreen will warn people. Remote-access tools without a signature are often flagged by antivirus.
 - **macOS**: Developer ID signing and notarization (`APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`). On first use, people grant Screen Recording and Accessibility in System Settings.
 - **Auto-update**: add `electron-updater` with a GitHub Releases or S3 feed when you publish the first version.

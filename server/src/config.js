@@ -20,6 +20,7 @@ export function loadConfig(env = process.env) {
     trustProxy: env.TRUST_PROXY === 'true',
     maxDevicesPerUser: Number(env.MAX_DEVICES || 100), // hard ceiling above every plan
     defaultPlan: env.DEFAULT_PLAN || 'free',
+    downloadsDir: env.DOWNLOADS_DIR || '',
     sessionTimeScale: Number(env.SESSION_TIME_SCALE || 1), // for tests only
     signupsPerHourPerIp: Number(env.SIGNUP_LIMIT || 10),
     apiRequestsPerMinute: Number(env.API_RATE_LIMIT || 300),
@@ -32,6 +33,7 @@ export function loadConfig(env = process.env) {
     corsOrigins: list(env.CORS_ORIGINS, 'wheelhouse://app'),
     downloads: {
       windows: env.DOWNLOAD_WINDOWS_URL || '',
+      linux: env.DOWNLOAD_LINUX_URL || '',
       macos: env.DOWNLOAD_MAC_URL || '',
       android: env.DOWNLOAD_ANDROID_URL || '',
       ios: env.DOWNLOAD_IOS_URL || '',

@@ -1,7 +1,7 @@
 {
   "name": "wheelhouse-desktop",
   "productName": "Wheelhouse",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Wheelhouse for Windows, macOS and Linux: open your other devices, and let them open this computer.",
   "author": "Athul Iyju Jacob",
@@ -12,7 +12,7 @@
     "start": "npm run bundle-web && electron .",
     "dev": "npm run bundle-web && cross-env WHEELHOUSE_SERVER=http://localhost:8080 electron .",
     "test": "node --test test/*.test.js",
-    "dist:win": "npm run bundle-web && electron-builder --win",
+    "dist:win": "node scripts/build-win.mjs",
     "dist:mac": "npm run bundle-web && electron-builder --mac",
     "dist:linux": "npm run bundle-web && electron-builder --linux"
   },
@@ -30,7 +30,7 @@
   "build": {
     "appId": "ae.oldport.wheelhouse",
     "productName": "Wheelhouse",
-    "copyright": "Copyright \u00a9 2026 Athul Iyju Jacob",
+    "copyright": "Copyright © 2026 Athul Iyju Jacob",
     "directories": {
       "output": "dist",
       "buildResources": "build"
@@ -48,19 +48,26 @@
         {
           "target": "nsis",
           "arch": [
-            "x64",
-            "arm64"
+            "x64"
           ]
         }
       ],
-      "icon": "build/icon.ico"
+      "icon": "build/icon.ico",
+      "files": [
+        "!node_modules/@nut-tree-fork/libnut-linux/**",
+        "!node_modules/@nut-tree-fork/libnut-darwin/**"
+      ]
     },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Wheelhouse"
+      "shortcutName": "Wheelhouse",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "deleteAppDataOnUninstall": false,
+      "license": "build/license.txt"
     },
     "mac": {
       "category": "public.app-category.utilities",
@@ -69,7 +76,29 @@
       "extendInfo": {
         "NSAppleEventsUsageDescription": "Wheelhouse opens apps when you ask it to from your other devices.",
         "NSScreenCaptureUsageDescription": "Wheelhouse shares this screen with your other devices during a session."
-      }
+      },
+      "files": [
+        "!node_modules/@nut-tree-fork/libnut-linux/**",
+        "!node_modules/@nut-tree-fork/libnut-win32/**"
+      ],
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "gatekeeperAssess": false,
+      "x64ArchFiles": "**/libnut.node"
     },
     "linux": {
       "target": [
@@ -77,11 +106,31 @@
         "deb"
       ],
       "category": "Utility",
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "files": [
+        "!node_modules/@nut-tree-fork/libnut-win32/**",
+        "!node_modules/@nut-tree-fork/libnut-darwin/**"
+      ],
+      "maintainer": "Athul Iyju Jacob <aijacob@oldport.ae>",
+      "synopsis": "Control your computers and phones from each other",
+      "description": "Wheelhouse lets you open your other computers and phones from this one, and lets them open it: screen, input, clipboard and files, encrypted end to end.",
+      "executableName": "wheelhouse"
     },
     "asarUnpack": [
       "**/*.node"
-    ]
+    ],
+    "npmRebuild": false,
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "deb": {
+      "depends": [
+        "libnotify4",
+        "libxtst6",
+        "libnss3",
+        "libxss1",
+        "libgtk-3-0",
+        "libsecret-1-0"
+      ]
+    }
   },
   "overrides": {
     "minimatch@^9.0.0": "11.0.12",

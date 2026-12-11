@@ -1,0 +1,10 @@
+Wheelhouse
+Copyright (c) 2026 Athul Iyju Jacob. All rights reserved.
+
+By installing Wheelhouse you agree to the Terms of use at
+https://wheelhouse.oldport.ae/terms and the Privacy policy at
+https://wheelhouse.oldport.ae/privacy.
+
+Wheelhouse lets your other devices view and control this computer
+after you sign in and approve them. You can turn remote access off,
+or make Wheelhouse ask before every connection, in its settings.

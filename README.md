@@ -63,7 +63,7 @@ python3 e2e/run_desktop_e2e.py           # real Electron host under Xvfb: real s
 
 The server runs on one VPS with `docker compose up -d`; [docs/DEPLOY.md](docs/DEPLOY.md) has the steps.
 
-For desktop installers, set the server in `desktop/app-config.json`, then run `npm run dist:win` (NSIS installer) or the `dist:mac` and `dist:linux` scripts. Code signing is covered in [docs/DESKTOP.md](docs/DESKTOP.md).
+For desktop installers, set the server in `desktop/app-config.json`, then run `npm run dist:win` (NSIS installer) or the `dist:mac` and `dist:linux` scripts. Code signing is covered in [docs/DESKTOP.md](docs/DESKTOP.md), and releasing to people and the app stores in [docs/PUBLISH.md](docs/PUBLISH.md).
 
 The mobile guide, [docs/MOBILE.md](docs/MOBILE.md), includes the Xcode steps for the iPhone screen broadcast extension and the Play Store declarations for the accessibility service.
 

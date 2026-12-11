@@ -171,3 +171,24 @@ test('deleting the account needs the password and erases everything', async () =
   // The address can be used again.
   assert.equal((await api.post('/auth/signup', { email: 'gone@example.com', password: 'correct horse battery', name: 'Again' })).status, 201);
 });
+
+test('installers are served from DOWNLOADS_DIR and /download picks one', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wh-dl-'));
+  fs.writeFileSync(path.join(dir, 'Wheelhouse-Setup.exe'), 'MZ');
+  const s = await startServer({ DOWNLOADS_DIR: dir, DOWNLOAD_WINDOWS_URL: '/downloads/Wheelhouse-Setup.exe' });
+  try {
+    const r = await fetch(`${s.base}/download?for=windows`, { redirect: 'manual' });
+    assert.equal(r.status, 302);
+    assert.equal(r.headers.get('location'), '/downloads/Wheelhouse-Setup.exe');
+    const f = await fetch(`${s.base}/downloads/Wheelhouse-Setup.exe`);
+    assert.equal(f.status, 200);
+    assert.equal(await f.text(), 'MZ');
+    assert.equal(f.headers.get('content-disposition'), 'attachment');
+    assert.equal((await fetch(`${s.base}/downloads/../package.json`)).status, 404);
+    // No Mac installer set: falls back to the guess from the browser (Windows here).
+    assert.equal((await fetch(`${s.base}/download?for=macos`, { redirect: 'manual' })).headers.get('location'), '/downloads/Wheelhouse-Setup.exe');
+  } finally { s.close(); }
+});

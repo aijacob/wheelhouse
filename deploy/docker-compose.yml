@@ -24,6 +24,8 @@ services:
       TURN_URLS: "turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp"
     volumes:
       - wheelhouse-data:/data
+      # Installers served at /downloads/ (see docs/PUBLISH.md).
+      - ./downloads:/downloads:ro
     expose:
       - "8080"
 

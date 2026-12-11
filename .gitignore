@@ -19,3 +19,11 @@ mobile/ios/Pods/
 mobile/ios/.symlinks/
 mobile/ios/Flutter/Generated.xcconfig
 mobile/ios/Flutter/flutter_export_environment.sh
+# Signing keys and secrets
+mobile/android/key.properties
+*.jks
+*.keystore
+*.p8
+*.p12
+deploy/downloads/*
+!deploy/downloads/README.txt
