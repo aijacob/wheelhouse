@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Mac tests are started by hand, before a release. GitHub often has no Mac machine free and cancels
+  # the job after 15 minutes, which marks good commits as failed.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -42,6 +45,7 @@ jobs:
   # Compiles the iPhone app without signing, so iOS build errors show up
   # before anyone opens Xcode.
   ios-compile:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
