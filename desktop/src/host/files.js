@@ -73,28 +73,29 @@ async function freePath(dir, name) {
   throw new Error('Too many files with that name');
 }
 
+// Open files, each tied to the session (`owner`) that opened it.
 export class FileHandles {
   constructor() { this.handles = new Map(); }
 
-  async openRead(p) {
+  async openRead(p, owner) {
     const abs = path.resolve(String(p));
     const st = await fs.stat(abs).catch((e) => { throw new Error(friendly(e, abs)); });
     if (st.isDirectory()) throw new Error('Folders can’t be downloaded yet. Zip it first.');
     const fh = await fs.open(abs, 'r');
     const id = crypto.randomUUID();
-    this.handles.set(id, { kind: 'read', fh });
+    this.handles.set(id, { kind: 'read', fh, owner });
     return { id, name: path.basename(abs), size: st.size };
   }
 
-  async read(id, offset, length) {
-    const h = this.#get(id, 'read');
+  async read(id, offset, length, owner) {
+    const h = this.#get(id, 'read', owner);
     const len = Math.max(0, Math.min(Number(length) || 0, 64 * 1024));
     const buf = Buffer.alloc(len);
     const { bytesRead } = await h.fh.read(buf, 0, len, Number(offset) || 0);
     return new Uint8Array(buf.buffer, buf.byteOffset, bytesRead);
   }
 
-  async openWrite(dir, name, size) {
+  async openWrite(dir, name, size, owner) {
     const target = path.resolve(String(dir || path.join(os.homedir(), 'Downloads')));
     const st = await fs.stat(target).catch(() => null);
     if (!st?.isDirectory()) throw new Error('That folder doesn’t exist');
@@ -102,20 +103,20 @@ export class FileHandles {
     const tmp = `${final}.wheelhouse-part`;
     const fh = await fs.open(tmp, 'w');
     const id = crypto.randomUUID();
-    this.handles.set(id, { kind: 'write', fh, tmp, final, size: Number(size) || 0, written: 0 });
+    this.handles.set(id, { kind: 'write', fh, tmp, final, size: Number(size) || 0, written: 0, owner });
     return { id };
   }
 
-  async write(id, chunk) {
-    const h = this.#get(id, 'write');
+  async write(id, chunk, owner) {
+    const h = this.#get(id, 'write', owner);
     const buf = Buffer.from(chunk.buffer ?? chunk, chunk.byteOffset ?? 0, chunk.byteLength ?? chunk.length);
     if (h.written + buf.length > h.size) throw new Error('More data than announced');
     await h.fh.write(buf, 0, buf.length, h.written);
     h.written += buf.length;
   }
 
-  async commit(id) {
-    const h = this.#get(id, 'write');
+  async commit(id, owner) {
+    const h = this.#get(id, 'write', owner);
     this.handles.delete(id);
     await h.fh.close();
     if (h.written !== h.size) { await fs.rm(h.tmp, { force: true }); throw new Error('Transfer incomplete'); }
@@ -123,19 +124,20 @@ export class FileHandles {
     return h.final;
   }
 
-  async close(id) {
+  async close(id, owner) {
     const h = this.handles.get(id);
-    if (!h) return;
+    if (!h || h.owner !== owner) return;
     this.handles.delete(id);
     await h.fh.close().catch(() => {});
     if (h.kind === 'write') await fs.rm(h.tmp, { force: true }).catch(() => {});
   }
 
-  async closeAll() { for (const id of [...this.handles.keys()]) await this.close(id); }
+  // Everything one session has open.
+  async closeAll(owner) { for (const [id, h] of [...this.handles]) if (h.owner === owner) await this.close(id, owner); }
 
-  #get(id, kind) {
+  #get(id, kind, owner) {
     const h = this.handles.get(id);
-    if (!h || h.kind !== kind) throw new Error('Transfer not found');
+    if (!h || h.kind !== kind || h.owner !== owner) throw new Error('Transfer not found');
     return h;
   }
 }

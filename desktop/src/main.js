@@ -367,7 +367,8 @@ function endSession(id, reason = 'host-stopped', { windowGone = false } = {}) {
   sessions.delete(id);
   signal.send({ type: 'session.end', sessionId: id, reason });
   if (!windowGone && !s.win.isDestroyed()) s.win.destroy();
-  if (!sessions.size) { injector.releaseAll(); files.closeAll(); }
+  files.closeAll(id);
+  if (!sessions.size) injector.releaseAll();
   updateBanner();
   updateTray();
 }
@@ -472,13 +473,20 @@ ipcMain.handle('host:select-screen', async (e, id) => {
   return { info: displayInfo(s.display, i) };
 });
 
-// File transfer (handles are per process, used by one session at a time).
-ipcMain.handle('host:open-read', (e, p) => { if (!sessionFor(e)) throw new Error('No session'); return files.openRead(p); });
-ipcMain.handle('host:read', (e, id, off, len) => { if (!sessionFor(e)) throw new Error('No session'); return files.read(id, off, len); });
-ipcMain.handle('host:close-file', (e, id) => { if (!sessionFor(e)) throw new Error('No session'); return files.close(id); });
-ipcMain.handle('host:open-write', (e, dir, name, size) => { if (!sessionFor(e)) throw new Error('No session'); return files.openWrite(dir, name, size); });
-ipcMain.handle('host:write', (e, id, chunk) => { if (!sessionFor(e)) throw new Error('No session'); return files.write(id, chunk); });
-ipcMain.handle('host:commit', (e, id) => { if (!sessionFor(e)) throw new Error('No session'); return files.commit(id); });
+// File transfer. Only an accepted session that may control this computer gets
+// files, and a handle only works in the session that opened it.
+function fileSession(e) {
+  const s = sessionFor(e);
+  if (!s || !s.accepted) throw new Error('No session');
+  if (s.mode !== 'control') throw new Error('This is a view-only session');
+  return s.id;
+}
+ipcMain.handle('host:open-read', (e, p) => files.openRead(p, fileSession(e)));
+ipcMain.handle('host:read', (e, id, off, len) => files.read(id, off, len, fileSession(e)));
+ipcMain.handle('host:close-file', (e, id) => files.close(id, fileSession(e)));
+ipcMain.handle('host:open-write', (e, dir, name, size) => files.openWrite(dir, name, size, fileSession(e)));
+ipcMain.handle('host:write', (e, id, chunk) => files.write(id, chunk, fileSession(e)));
+ipcMain.handle('host:commit', (e, id) => files.commit(id, fileSession(e)));
 
 // ---------- "being controlled" banner ----------
 function updateBanner() {
