@@ -58,3 +58,27 @@ test('uploads never overwrite and reject oversized writes', async () => {
   assert.equal(Buffer.from(chunk).toString(), 'ew');
   await fh.close(r.id);
 });
+
+test('a file handle only works in the session that opened it', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'wh-'));
+  await fs.writeFile(path.join(dir, 'private.txt'), 'secret');
+  const fh = new FileHandles();
+  const r = await fh.openRead(path.join(dir, 'private.txt'), 'one');
+  const w = await fh.openWrite(dir, 'new.txt', 1, 'one');
+  await assert.rejects(fh.read(r.id, 0, 6, 'two'), /not found/);
+  await assert.rejects(fh.write(w.id, new Uint8Array([1]), 'two'), /not found/);
+  await assert.rejects(fh.commit(w.id, 'two'), /not found/);
+  await fh.close(r.id, 'two');
+  await fh.closeAll('two');
+  assert.equal(Buffer.from(await fh.read(r.id, 0, 6, 'one')).toString(), 'secret');
+  await fh.closeAll('one');
+  await assert.rejects(fh.read(r.id, 0, 6, 'one'), /not found/);
+  assert.deepEqual(await fs.readdir(dir), ['private.txt']);
+});
+
+test('the app refuses file calls from a session that is waiting or view only', async () => {
+  const main = await fs.readFile(new URL('../src/main.js', import.meta.url), 'utf8');
+  for (const line of main.split('\n').filter((l) => /files\.(openRead|read|close|openWrite|write|commit)\(/.test(l))) {
+    assert.match(line, /fileSession\(e\)/);
+  }
+});
