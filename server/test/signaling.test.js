@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import WebSocket from 'ws';
 import { startServer, client, newKeys, signupAndDevice, connectWs } from './helpers.js';
 import { endorsementMessage } from '../src/crypto.js';
 
@@ -157,4 +158,22 @@ test('unapproved devices get no relay credentials in hello', async () => {
   const hello = await ws.next('hello');
   assert.ok(!hello.iceServers.some((x) => x.username));
   ws.close();
+});
+
+test('malformed messages never take the server down', async () => {
+  const { laptopToken } = await accountWithTwoDevices('crash@example.com');
+  const bad = { toString: 1, valueOf: 1 };
+  // Before signing in: a token that isn't text.
+  const stranger = new WebSocket(srv.wsBase);
+  await new Promise((r) => stranger.on('open', r));
+  const closed = new Promise((r) => stranger.on('close', r));
+  stranger.send(JSON.stringify({ type: 'auth', token: bad }));
+  assert.equal(await closed, 4001);
+  // After signing in: a device id that isn't text.
+  const ws = await connectWs(srv.wsBase, laptopToken);
+  await ws.next('hello');
+  ws.sendJson({ type: 'session.request', to: bad });
+  assert.equal((await ws.next('error')).code, 'bad_message');
+  ws.sendJson({ type: 'ping', t: 1 });
+  assert.equal((await ws.next('pong')).t, 1);
 });

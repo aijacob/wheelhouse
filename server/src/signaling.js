@@ -3,7 +3,7 @@ import { WebSocketServer } from 'ws';
 import { sha256 } from './crypto.js';
 import { publicDevice, revokedKey } from './db.js';
 import { iceServersFor } from './turn.js';
-import { securityLog } from './log.js';
+import { securityLog, errorLog } from './log.js';
 import { planFor } from './plans.js';
 
 const PENDING_TIMEOUT_MS = 45_000;
@@ -72,7 +72,8 @@ export class Hub {
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
     ws.msgWindow = { start: Date.now(), n: 0 };
-    ws.ip = this.cfg.trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress : req.socket.remoteAddress;
+    // The proxy appends the address it saw, so only the last entry can be believed.
+    ws.ip = (this.cfg.trustProxy && String(req.headers['x-forwarded-for'] || '').split(',').at(-1).trim()) || req.socket.remoteAddress;
 
     const url = new URL(req.url, 'http://x');
     const qsToken = url.searchParams.get('token');
@@ -88,11 +89,15 @@ export class Hub {
       let msg;
       try { msg = JSON.parse(data.toString()); } catch { return this.#err(ws, 'bad_json', 'Malformed message'); }
       if (!msg || typeof msg.type !== 'string') return this.#err(ws, 'bad_message', 'Missing type');
-      if (!ws.device) {
+      // Anything thrown in here would take the whole server down, and anyone can open a socket.
+      try {
+        if (ws.device) return this.#handle(ws, msg);
         if (msg.type === 'auth') return this.#authenticate(ws, msg.token);
-        return ws.close(4001, 'not authenticated');
+        ws.close(4001, 'not authenticated');
+      } catch (e) {
+        errorLog('ws_message_failed', e);
+        this.#err(ws, 'bad_message', 'Malformed message');
       }
-      this.#handle(ws, msg);
     });
 
     ws.on('close', () => this.#onClose(ws));
@@ -107,7 +112,7 @@ export class Hub {
 
   #authenticate(ws, token) {
     clearTimeout(ws.authTimer);
-    const device = this.db.findDeviceByTokenHash(sha256(String(token || '')));
+    const device = typeof token === 'string' && token ? this.db.findDeviceByTokenHash(sha256(token)) : null;
     if (!device) { securityLog('ws_bad_token', { ip: ws.ip }); return ws.close(4001, 'invalid token'); }
 
     // One live socket per device: a reconnect replaces the old one.
